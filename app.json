@@ -18,7 +18,8 @@
       },
       "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": true,
-      "package": "com.mostafaihab20199.arabparliament"
+      "package": "com.mostafaihab20199.arabparliament",
+      "permissions": ["POST_NOTIFICATIONS", "VIBRATE"]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -28,7 +29,22 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#002D5B",
+          "defaultChannel": "parliament"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "يستخدم البرلمان العربي الميكروفون لتفريغ كلمتك أثناء العد التنازلي.",
+          "speechRecognitionPermission": "يحوّل البرلمان العربي كلامك إلى نص عربي خاص بك، مهما كانت اللغة التي تتحدثها."
+        }
+      ]
     ]
   }
 }

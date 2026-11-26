@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, apiBaseUrl } from '../api';
 import { useI18n } from '../session';
@@ -38,12 +38,10 @@ export function LoginScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.greenDeep }}>
       <Screen>
-        <View style={{ backgroundColor: colors.green, borderRadius: 20, padding: 20, marginBottom: 16 }}>
-          <View style={{ width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
-            <T weight="bold" size={22} color={colors.gold}>ع</T>
-          </View>
+        <View style={{ backgroundColor: colors.green, borderRadius: 20, padding: 20, marginBottom: 16, alignItems: 'center' }}>
+          <Image source={require('../../assets/parliament-logo.png')} style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: '#fff', marginBottom: 12 }} />
           <T weight="bold" size={28} color={colors.ivory}>{t('appName')}</T>
-          <T color={colors.gold} style={{ marginTop: 4 }}>{t('development')}</T>
+          <T color={colors.gold} style={{ marginTop: 4, textAlign: 'center' }}>القاهرة — شارع القصر العيني — مبنى رقم 110</T>
         </View>
         <Rise delay={80}>
         <Card>

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
+import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, NewsItem } from '../types';
@@ -14,6 +15,7 @@ export function HomeScreen() {
   const [news, setNews] = useState<NewsItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -32,6 +34,11 @@ export function HomeScreen() {
     return () => clearInterval(timer);
   }, [load]));
 
+  useLiveRefresh(i18n.token, (name) => {
+    void load();
+    if (name === 'notification.created') setBanner(i18n.t('newNotice'));
+  });
+
   if (!home && !error) return <Loading />;
   if (!home && error) return <ScrollView contentContainerStyle={{ padding: 24 }}><T color={colors.danger}>{error}</T><Button label={i18n.t('retry')} onPress={() => void load()} /></ScrollView>;
 
@@ -49,19 +56,33 @@ export function HomeScreen() {
       <T weight="bold" size={26}>{name}</T>
       <T color={colors.muted} style={{ marginBottom: 14 }}>{[honorific, state, i18n.user?.memberNumber].filter(Boolean).join(' · ')}</T>
 
-      {home?.live ? (
-        <Card gold>
-          <Badge label={i18n.t('live')} tone="green" />
-          <T weight="bold" size={20} style={{ marginTop: 8 }}>{i18n.text(home.live.title)}</T>
-          <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(home.live.venueName)}{home.live.venueCity ? ` · ${home.live.venueCity}` : ''}</T>
-          <T weight="semi" color={home.stats.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 10 }}>
-            {home.stats.hasQuorum ? i18n.t('quorumMet') : i18n.t('quorumShort')}
-          </T>
-          <T style={{ marginTop: 4 }}>
-            {i18n.fill('presentOf', { present: home.stats.present ?? 0, base: home.stats.members, required: home.stats.quorumRequired ?? 0 })}
-          </T>
-          {home.live.liveSessionId ? <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: home.live!.liveSessionId! })} /> : null}
-        </Card>
+      {banner ? (
+        <Pressable onPress={() => { setBanner(null); navigation.navigate('Notifications'); }}>
+          <Card gold>
+            <T weight="semi" color={colors.green}>{banner}</T>
+          </Card>
+        </Pressable>
+      ) : null}
+
+      {(home?.sittings?.length ?? 0) > 0 ? (
+        <>
+          <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('sittingsNow')}</T>
+          {home?.sittings?.map((sitting) => (
+            <Card gold={sitting.state === 'open'} key={sitting.id}>
+              <Badge label={sitting.state === 'open' ? i18n.t('live') : sitting.state === 'suspended' ? i18n.t('sittingSuspended') : i18n.t('sittingClosed')} tone={sitting.state === 'open' ? 'green' : 'gold'} />
+              <T weight="bold" size={20} style={{ marginTop: 8 }}>{i18n.text(sitting.title)}</T>
+              <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(sitting.bodyName)} · {sitting.bodyCode}</T>
+              <T color={colors.muted} size={14}>{i18n.text(sitting.venueName)}{sitting.venueCity ? ` · ${sitting.venueCity}` : ''}</T>
+              <T weight="semi" color={sitting.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 10 }}>
+                {sitting.hasQuorum ? i18n.t('quorumMet') : i18n.t('quorumShort')}
+              </T>
+              <T style={{ marginTop: 4 }}>
+                {i18n.fill('presentOf', { present: sitting.present, base: sitting.quorumBase, required: sitting.quorumRequired })}
+              </T>
+              <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
+            </Card>
+          ))}
+        </>
       ) : <Card><T color={colors.muted}>{i18n.t('noLive')}</T></Card>}
 
       {error ? <T color={colors.danger} size={13} style={{ marginBottom: 8 }}>{error}</T> : null}

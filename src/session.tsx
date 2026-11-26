@@ -16,6 +16,7 @@ type SessionValue = {
   locale: Locale;
   indic: boolean;
   baseUrl: string;
+  token: string | null;
   fontsReady: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -34,11 +35,13 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
   const stateRef = useRef<AuthState>({ token: null, refreshToken: null, baseUrl: apiBaseUrl });
   const deviceRef = useRef('');
   const [baseUrl, setBaseUrl] = useState(apiBaseUrl);
+  const [token, setToken] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
   function remember(next: AuthState) {
     stateRef.current = next;
     setBaseUrl(next.baseUrl);
+    setToken(next.token);
     setTick((value) => value + 1);
   }
 
@@ -105,6 +108,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
       locale,
       indic: user?.arabicIndicNumerals ?? locale === 'ar',
       baseUrl,
+      token,
       fontsReady,
       login: async (identifier, password) => {
         const base = apiBaseUrl.replace(/\/$/, '');
@@ -136,7 +140,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
         setUser(updated);
       },
     };
-  }, [ready, user, baseUrl, fontsReady]);
+  }, [ready, user, baseUrl, token, fontsReady]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

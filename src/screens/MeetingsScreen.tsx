@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
+import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Meeting, MeetingDetail } from '../types';
@@ -25,6 +26,7 @@ export function MeetingsScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useLiveRefresh(i18n.token, () => { void load(); });
 
   if (!rows && !error) return <Loading />;
   if (!rows && error) return <Loading error={error} onRetry={() => void load()} />;
@@ -33,7 +35,7 @@ export function MeetingsScreen() {
     <FlatList
       style={{ flex: 1, backgroundColor: colors.ivory }}
       contentContainerStyle={{ padding: 16 }}
-      data={rows ?? []}
+      data={[...(rows ?? [])].sort((a, b) => sittingRank(a.liveState) - sittingRank(b.liveState))}
       keyExtractor={(item) => item.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
       ListEmptyComponent={<T color={colors.muted}>{i18n.t('empty')}</T>}
@@ -42,8 +44,8 @@ export function MeetingsScreen() {
         <Pressable onPress={() => navigation.navigate('Meeting', { id: item.id })}>
           <Card gold={item.status === 'in_session'}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Badge label={i18n.text(item.statusName) || item.status} tone={item.status === 'in_session' ? 'green' : 'muted'} />
-              {item.isPublic ? <Badge label={i18n.t('publicSitting')} /> : null}
+              <Badge label={i18n.text(item.statusName) || item.status} tone={item.liveState === 'open' ? 'green' : 'muted'} />
+              {item.liveState === 'open' || item.liveState === 'suspended' ? <Badge label={item.liveState === 'open' ? i18n.t('live') : i18n.t('sittingSuspended')} tone="gold" /> : null}
             </View>
             <T weight="bold" size={18} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
             <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{i18n.text(item.body.name)}</T>
@@ -73,6 +75,7 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
   }, [route.params.id]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useLiveRefresh(i18n.token, () => { void load(); });
   if (!meeting && !error) return <Loading />;
   if (!meeting) return <Loading error={error} onRetry={() => void load()} />;
 
@@ -87,7 +90,9 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         <T color={colors.muted} size={14}>{i18n.when(meeting.startsAt)} – {i18n.when(meeting.endsAt)}</T>
         <T size={14} style={{ marginTop: 4 }}>{i18n.text(meeting.venueName)}{meeting.venueCity ? ` · ${meeting.venueCity}` : ''}</T>
         <T size={14} color={colors.green} style={{ marginTop: 10 }}>{i18n.t('noVideo')}</T>
-        {meeting.liveSessionId ? <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} /> : null}
+        {meeting.liveSessionId && (meeting.liveState === 'open' || meeting.liveState === 'suspended') ? (
+          <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />
+        ) : meeting.liveState === 'closed' ? <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T> : null}
       </Card>
       </Rise>
 
@@ -137,4 +142,10 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
       ))}
     </Screen>
   );
+}
+
+function sittingRank(state: string | null) {
+  if (state === 'open') return 0;
+  if (state === 'suspended') return 1;
+  return 2;
 }

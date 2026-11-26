@@ -108,8 +108,25 @@ export type Waiting = {
   items?: { id: string; action: I18nText; status: string; dueOn: string | null }[];
 };
 
+export type Sitting = {
+  id: string;
+  state: string;
+  sittingNo: number;
+  meetingId: string;
+  title: I18nText;
+  bodyCode: string;
+  bodyName: I18nText;
+  venueName: I18nText;
+  venueCity: string | null;
+  present: number;
+  quorumBase: number;
+  quorumRequired: number;
+  hasQuorum: boolean;
+};
+
 export type HomePayload = {
   live: Meeting | null;
+  sittings?: Sitting[];
   next: Meeting | null;
   stats: {
     members: number;
@@ -223,8 +240,23 @@ export type LiveSession = {
   myAttendance: string | null;
 };
 
+export type SpeechTranscript = {
+  id: string;
+  floorTurnId: string;
+  fullName: I18nText;
+  iso2: string | null;
+  sourceLanguage: string;
+  sourceText: string;
+  arabicText: string | null;
+  translationEngine: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  savedAt: string;
+  mine: boolean;
+};
+
 export type FloorState = {
-  floor: { id: string; fullName: I18nText; allottedSeconds: number; startedAt: string } | null;
+  floor: { id: string; fullName: I18nText; allottedSeconds: number; startedAt: string; mine?: boolean } | null;
   queue: {
     id: string;
     kind: string;
@@ -275,6 +307,8 @@ export type Notice = {
   title: I18nText;
   priority: string;
   createdAt: string;
+  refType: string | null;
+  refId: string | null;
   readAt: string | null;
 };
 

@@ -4,7 +4,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { navigationRef, registerPush, useNotificationOpen } from './src/push';
 import { apiBaseUrl } from './src/api';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useI18n } from './src/session';
@@ -62,6 +64,10 @@ function Tabs() {
 
 function Root() {
   const { ready, user, locale } = useI18n();
+  useNotificationOpen();
+  useEffect(() => {
+    if (user) void registerPush();
+  }, [user]);
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ivory, padding: 24 }}>
@@ -72,7 +78,7 @@ function Root() {
   }
   return (
     <View style={{ flex: 1, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
-      <NavigationContainer theme={navigationTheme}>
+      <NavigationContainer ref={navigationRef} theme={navigationTheme}>
         <Stack.Navigator
           screenOptions={{
             headerStyle: { backgroundColor: colors.green },

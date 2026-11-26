@@ -12,6 +12,7 @@ export class ApiError extends Error {
 }
 
 export { apiBaseUrl };
+export const hubUrl = apiBaseUrl.replace(/\/v1$/, '/live');
 
 const REQUEST_TIMEOUT_MS = 12000;
 
