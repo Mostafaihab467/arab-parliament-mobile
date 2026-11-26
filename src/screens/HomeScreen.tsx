@@ -1,0 +1,142 @@
+import { useCallback, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { api } from '../api';
+import { useI18n } from '../session';
+import { colors } from '../theme';
+import type { HomePayload, NewsItem } from '../types';
+import { Badge, Button, Card, Loading, T, useAppNav } from '../ui';
+
+export function HomeScreen() {
+  const i18n = useI18n();
+  const navigation = useAppNav();
+  const [home, setHome] = useState<HomePayload | null>(null);
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [nextHome, nextNews] = await Promise.all([api<HomePayload>('/home'), api<NewsItem[]>('/news')]);
+      setHome(nextHome);
+      setNews(nextNews);
+      setError(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Error');
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void load();
+    const timer = setInterval(() => void load(), 8000);
+    return () => clearInterval(timer);
+  }, [load]));
+
+  if (!home && !error) return <Loading />;
+  if (!home && error) return <ScrollView contentContainerStyle={{ padding: 24 }}><T color={colors.danger}>{error}</T><Button label={i18n.t('retry')} onPress={() => void load()} /></ScrollView>;
+
+  const name = i18n.text(i18n.user?.fullName);
+  const honorific = i18n.text(i18n.user?.honorific);
+  const state = i18n.text(i18n.user?.state?.name);
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.ivory }}
+      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
+    >
+      <T size={13} color={colors.gold} weight="semi">{i18n.t('greeting')}</T>
+      <T weight="bold" size={26}>{name}</T>
+      <T color={colors.muted} style={{ marginBottom: 14 }}>{[honorific, state, i18n.user?.memberNumber].filter(Boolean).join(' · ')}</T>
+
+      {home?.live ? (
+        <Card gold>
+          <Badge label={i18n.t('live')} tone="green" />
+          <T weight="bold" size={20} style={{ marginTop: 8 }}>{i18n.text(home.live.title)}</T>
+          <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(home.live.venueName)}{home.live.venueCity ? ` · ${home.live.venueCity}` : ''}</T>
+          <T weight="semi" color={home.stats.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 10 }}>
+            {home.stats.hasQuorum ? i18n.t('quorumMet') : i18n.t('quorumShort')}
+          </T>
+          <T style={{ marginTop: 4 }}>
+            {i18n.fill('presentOf', { present: home.stats.present ?? 0, base: home.stats.members, required: home.stats.quorumRequired ?? 0 })}
+          </T>
+          {home.live.liveSessionId ? <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: home.live!.liveSessionId! })} /> : null}
+        </Card>
+      ) : <Card><T color={colors.muted}>{i18n.t('noLive')}</T></Card>}
+
+      {error ? <T color={colors.danger} size={13} style={{ marginBottom: 8 }}>{error}</T> : null}
+
+      {home && home.waiting.length > 0 ? (
+        <Card>
+          <T weight="bold">{i18n.t('waitingForYou')}</T>
+          {home.waiting.map((item, index) => (
+            <Pressable
+              key={`${item.kind}-${index}`}
+              onPress={() => {
+                if (item.kind === 'notifications') navigation.navigate('Notifications');
+                else if (item.voteId) navigation.navigate('Vote', { id: item.voteId });
+                else if (item.sessionId) navigation.navigate('Live', { sessionId: item.sessionId });
+              }}
+              style={{ paddingVertical: 10, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line, marginTop: index === 0 ? 8 : 0 }}
+            >
+              <T weight="semi">{waitingLabel(item.kind, i18n.t)}</T>
+              {item.question ? <T color={colors.muted} size={14}>{i18n.text(item.question)}</T> : null}
+              {item.count ? <T color={colors.muted} size={14}>{i18n.fill('unreadCount', { count: item.count })}</T> : null}
+              {item.items?.map((follow) => (
+                <T key={follow.id} size={14} color={colors.muted}>{i18n.text(follow.action)} · {i18n.fill('due', { date: i18n.when(follow.dueOn) })}</T>
+              ))}
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+
+      <ViewRow label={i18n.fill('membersCount', { count: home?.stats.members ?? 0 })} extra={i18n.fill('statesCount', { count: home?.stats.states ?? 0 })} />
+
+      {home?.next ? (
+        <Pressable onPress={() => navigation.navigate('Meeting', { id: home.next!.id })}>
+          <Card>
+            <T size={13} color={colors.gold} weight="semi">{i18n.t('next')}</T>
+            <T weight="bold" style={{ marginTop: 4 }}>{i18n.text(home.next.title)}</T>
+            <T color={colors.muted} size={14}>{i18n.when(home.next.startsAt)} · {i18n.text(home.next.body.name)}</T>
+          </Card>
+        </Pressable>
+      ) : null}
+
+      {home && home.decisions.length > 0 ? (
+        <Card>
+          <T weight="bold">{i18n.t('latestDecisions')}</T>
+          {home.decisions.map((item) => (
+            <T key={item.id} style={{ marginTop: 8 }}>{item.number} · {i18n.text(item.title)}</T>
+          ))}
+        </Card>
+      ) : null}
+
+      {news.map((item) => (
+        <Card key={item.id}>
+          <T size={13} color={colors.gold} weight="semi">{i18n.t('news')}</T>
+          <T weight="bold" style={{ marginTop: 4 }}>{i18n.text(item.title)}</T>
+          <T color={colors.muted} size={14} style={{ marginTop: 6 }}>{i18n.prose(item.blocks)}</T>
+        </Card>
+      ))}
+    </ScrollView>
+  );
+}
+
+function waitingLabel(kind: string, label: ReturnType<typeof useI18n>['t']) {
+  if (kind === 'attendance') return label('markAttendance');
+  if (kind === 'openVote') return label('openTheVote');
+  if (kind === 'closeVote') return label('closeTheVote');
+  if (kind === 'castVote') return label('castYourVote');
+  if (kind === 'notifications') return label('notifications');
+  if (kind === 'followUp') return label('followUps');
+  return kind;
+}
+
+function ViewRow({ label, extra }: { label: string; extra: string }) {
+  return (
+    <Card>
+      <T weight="semi">{label}</T>
+      <T color={colors.muted}>{extra}</T>
+    </Card>
+  );
+}
