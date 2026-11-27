@@ -251,7 +251,12 @@ export function useSpeechCapture() {
     const current = run.current;
     if (!current || current.turnId !== turnId || current.stopped) return null;
     current.stopped = true;
+    if (run.current === current) {
+      setListeningTurn(null);
+      setPreparing(false);
+    }
     // Android delivers the last final result between stop() and the end event.
+    // stop() runs now; callers that do not await this promise are not blocked by the wait.
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 2500);
       current.onEnd = () => {
@@ -268,10 +273,8 @@ export function useSpeechCapture() {
     current.subscriptions.forEach((subscription) => subscription.remove());
     if (run.current === current) {
       run.current = null;
-      setListeningTurn(null);
       setPreview('');
       setOriginal('');
-      setPreparing(false);
     }
     const text = current.latest.trim();
     return { turnId, text, language: languageOf(current.detected, text), audioUris: [...current.audioUris] };

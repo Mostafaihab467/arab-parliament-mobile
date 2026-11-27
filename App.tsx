@@ -3,12 +3,12 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { navigationRef, registerPush, useNotificationOpen } from './src/push';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, Platform, StatusBar, Text, View } from 'react-native';
+import { useLiveRefresh } from './src/live';
+import { markAlertsClosed, markAlertsOpen, navigationRef, registerPush, useNotificationOpen } from './src/push';
 import { apiBaseUrl } from './src/api';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SessionProvider, useI18n } from './src/session';
 import { DocumentScreen, DocumentsScreen } from './src/screens/DocumentsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -19,6 +19,7 @@ import { MemberScreen, MembersScreen } from './src/screens/MembersScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { VoteScreen } from './src/screens/VoteScreen';
+import { SplashOverlay } from './src/splash';
 import { colors } from './src/theme';
 import type { RootStackParamList, TabParamList } from './src/types';
 
@@ -39,7 +40,9 @@ const navigationTheme = {
 };
 
 function Tabs() {
-  const { t, locale, fontsReady } = useI18n();
+  const { t, fontsReady } = useI18n();
+  const insets = useSafeAreaInsets();
+  const top = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
   const label = (key: 'home' | 'meetings' | 'members' | 'documents' | 'more') => ({
     tabBarLabel: t(key),
     tabBarLabelStyle: { fontFamily: fontsReady ? 'Cairo_600SemiBold' : undefined, fontSize: 11 },
@@ -48,6 +51,12 @@ function Tabs() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
+        sceneStyle: {
+          backgroundColor: colors.ivory,
+          paddingTop: top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.line },
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
@@ -62,11 +71,35 @@ function Tabs() {
   );
 }
 
+function InboxLink() {
+  const { token } = useI18n();
+  useLiveRefresh(token, () => undefined);
+  return null;
+}
+
 function Root() {
   const { ready, user, locale } = useI18n();
   useNotificationOpen();
   useEffect(() => {
-    if (user) void registerPush();
+    if (!user) return;
+    void registerPush();
+    void markAlertsOpen();
+    const beat = setInterval(() => {
+      if (AppState.currentState === 'active') void markAlertsOpen();
+    }, 5000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void registerPush();
+        void markAlertsOpen();
+      } else {
+        void markAlertsClosed();
+      }
+    });
+    return () => {
+      clearInterval(beat);
+      sub.remove();
+      void markAlertsClosed();
+    };
   }, [user]);
   if (!ready) {
     return (
@@ -78,6 +111,7 @@ function Root() {
   }
   return (
     <View style={{ flex: 1, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
+      {user ? <InboxLink /> : null}
       <NavigationContainer ref={navigationRef} theme={navigationTheme}>
         <Stack.Navigator
           screenOptions={{
@@ -85,11 +119,13 @@ function Root() {
             headerTintColor: colors.ivory,
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.ivory },
+            statusBarStyle: 'light',
+            statusBarTranslucent: true,
           }}
         >
           {user ? (
             <>
-              <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+              <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false, statusBarStyle: 'dark' }} />
               <Stack.Screen name="Meeting" component={MeetingScreen} />
               <Stack.Screen name="Live" component={LiveScreen} />
               <Stack.Screen name="Vote" component={VoteScreen} />
@@ -98,7 +134,7 @@ function Root() {
               <Stack.Screen name="Notifications" component={NotificationsScreen} />
             </>
           ) : (
-            <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false, statusBarStyle: 'light' }} />
           )}
         </Stack.Navigator>
       </NavigationContainer>
@@ -108,14 +144,14 @@ function Root() {
 
 export default function App() {
   const [loaded, error] = useFonts({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
-  if (!loaded && !error) {
-    return <View style={{ flex: 1, backgroundColor: colors.green }} />;
-  }
+  const [splashDone, setSplashDone] = useState(false);
+  const finishSplash = useCallback(() => setSplashDone(true), []);
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <SessionProvider fontsReady={loaded}>
-        <StatusBar style="light" />
-        <Root />
+        <View style={{ flex: 1, backgroundColor: colors.greenDeep }}>
+          {splashDone ? (loaded || error ? <Root /> : null) : <SplashOverlay onDone={finishSplash} />}
+        </View>
       </SessionProvider>
     </SafeAreaProvider>
   );

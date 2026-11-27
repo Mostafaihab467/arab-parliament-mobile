@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
@@ -8,10 +9,11 @@ import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivate
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
 import type { FloorState, LiveSession, Seat, SpeechTranscript, VoteSummary } from '../types';
-import { Badge, Button, Card, Loading, Screen, T, useAppNav, useHeader, voteStateLabel } from '../ui';
+import { Badge, Button, Card, Loading, Named, Screen, T, useAppNav, useHeader, voteStateLabel } from '../ui';
 
 export function LiveScreen({ route }: { route: { params: { sessionId: string } } }) {
   const i18n = useI18n();
+  const insets = useSafeAreaInsets();
   const canManageFloor = i18n.can('speaking.manage') || i18n.can('meetings.manage');
   const navigation = useAppNav();
   const sessionId = route.params.sessionId;
@@ -24,6 +26,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const [selected, setSelected] = useState<Seat | null>(null);
   const [speeches, setSpeeches] = useState<SpeechTranscript[]>([]);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+  const [talkOpen, setTalkOpen] = useState(false);
   const capture = useSpeechCapture();
   const speaker = useRef('');
   const unsaved = useRef(new Map<string, CapturedSpeech & { arabic: string | null }>());
@@ -118,22 +121,36 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     }
   }
 
-  const finishSpeech = useRef<(turnId: string) => Promise<void>>(async () => {});
-  finishSpeech.current = async (turnId) => persist(await capture.finish(turnId));
+  const saveSpeech = useRef<(turnId: string) => Promise<void>>(async () => {});
+  saveSpeech.current = async (turnId) => {
+    await persist(await capture.finish(turnId));
+  };
+
+  const closeTurn = useRef<(turnId: string) => Promise<void>>(async () => {});
+  closeTurn.current = async (turnId) => {
+    try {
+      await api(`/floor-turns/${turnId}/end`, { method: 'POST' });
+      await load();
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Error';
+      if (!message.includes('لا توجد كلمة مفتوحة')) setError(message);
+    }
+    await saveSpeech.current(turnId);
+  };
 
   async function endMyTurn(turnId: string) {
     setBusy(true);
     setError(null);
     try {
-      const captured = await capture.finish(turnId);
       await api(`/floor-turns/${turnId}/end`, { method: 'POST' });
       await load();
-      await persist(captured);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Error');
+      const message = caught instanceof Error ? caught.message : 'Error';
+      if (!message.includes('لا توجد كلمة مفتوحة')) setError(message);
     } finally {
       setBusy(false);
     }
+    void saveSpeech.current(turnId);
   }
 
   const myTurn = floor?.floor?.mine ? floor.floor : null;
@@ -141,30 +158,51 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     if (!myTurn) return;
     const left = remainingSeconds(myTurn.startedAt, myTurn.allottedSeconds);
     if (left <= 0) {
-      void finishSpeech.current(myTurn.id);
+      void closeTurn.current(myTurn.id);
       return;
     }
     speaker.current = i18n.text(myTurn.fullName);
     setSpeechNotice(null);
     capture.start(myTurn.id);
-    const timer = setTimeout(() => void finishSpeech.current(myTurn.id), left * 1000);
+    const timer = setTimeout(() => void closeTurn.current(myTurn.id), left * 1000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myTurn?.id, myTurn?.startedAt, myTurn?.allottedSeconds]);
 
+  const lastDraft = useRef('');
+  const draftTurn = useRef<string | null>(null);
   const listening = capture.listeningTurn;
+  useEffect(() => {
+    if (draftTurn.current !== listening) {
+      draftTurn.current = listening;
+      lastDraft.current = '';
+    }
+    const turnId = listening;
+    const source = (capture.original || capture.preview).trim();
+    if (!turnId || source.length < 2 || source === lastDraft.current) return;
+    const arabic = capture.original.trim()
+      ? capture.preview.trim() || null
+      : /[\u0600-\u06FF]/.test(source) ? source : null;
+    const timer = setTimeout(() => {
+      lastDraft.current = source;
+      void upload({ turnId, text: source, language: arabic && !capture.original.trim() ? 'ar' : 'auto', audioUris: [], arabic });
+    }, 1500);
+    return () => clearTimeout(timer);
+    // upload is stable enough for a draft push; it only posts the current words.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listening, capture.preview, capture.original]);
   const listeningRef = useRef(listening);
   listeningRef.current = listening;
   useEffect(() => {
-    if (listening && floor && floor.floor?.id !== listening) void finishSpeech.current(listening);
+    if (listening && floor && floor.floor?.id !== listening) void saveSpeech.current(listening);
   }, [floor, listening]);
   useEffect(() => () => {
-    if (listeningRef.current) void finishSpeech.current(listeningRef.current);
+    if (listeningRef.current) void saveSpeech.current(listeningRef.current);
   }, []);
 
   useEffect(() => {
     for (const item of speeches) {
-      if (!item.mine || item.arabicText || retried.current.has(item.id)) continue;
+      if (!item.mine || item.arabicText || !item.endedAt || retried.current.has(item.id)) continue;
       retried.current.add(item.id);
       void (async () => {
         const arabic = await toArabic(item.sourceText, item.sourceLanguage);
@@ -217,7 +255,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         <T weight="bold">{i18n.t('floor')}</T>
         {floor?.floor ? (
           <>
-            <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(floor.floor.fullName)}{floor.floor.mine ? ` · ${i18n.t('you')}` : ''}</T>
+            <View style={{ marginTop: 8 }}><Named name={`${i18n.text(floor.floor.fullName)}${floor.floor.mine ? ` · ${i18n.t('you')}` : ''}`} photo={floor.floor.photoUrl} weight="semi" /></View>
             <SpeechClock
               startedAt={floor.floor.startedAt}
               allottedSeconds={floor.floor.allottedSeconds}
@@ -226,9 +264,11 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
             {floor.floor.mine && listening === floor.floor.id ? (
               <View style={{ marginTop: 10 }}>
                 <T size={13} color={colors.muted}>{i18n.t('speechListening')}</T>
-                <T size={13} color={colors.green}>{i18n.t('speechPrivate')}</T>
+                <T size={13} color={colors.green}>يظهر كلامك هنا، وتراه الأمانة في اللحظة نفسها</T>
                 {capture.preparing ? <T size={12} color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('speechModel')}</T> : null}
-                {capture.preview ? <T size={16} style={{ marginTop: 6, lineHeight: 26, writingDirection: 'rtl', textAlign: 'right' }}>{capture.preview}</T> : null}
+                <T size={18} style={{ marginTop: 6, lineHeight: 30, writingDirection: 'rtl', textAlign: 'right' }}>
+                  {capture.preview || '…'}
+                </T>
                 {capture.original && capture.original !== capture.preview ? <T size={12} color={colors.muted} style={{ marginTop: 4 }}>{capture.original}</T> : null}
               </View>
             ) : null}
@@ -244,21 +284,42 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         {i18n.can('speaking.request') ? <Button label={i18n.t('requestFloor')} kind="gold" disabled={busy} onPress={() => void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' })} /> : null}
       </Card>
 
-      {speeches.length > 0 ? (
-        <>
-          <T weight="bold" style={{ marginBottom: 8 }}>{canManageFloor ? i18n.t('sessionSpeeches') : i18n.t('mySpeeches')}</T>
-          {speeches.map((item) => <SpeechCard key={item.id} item={item} />)}
-        </>
+      {speeches[0] ? (
+        <Pressable onPress={() => setTalkOpen(true)}>
+          <Card gold>
+            <Named name={`${i18n.text(speeches[0].fullName)}${speeches[0].iso2 ? ` · ${speeches[0].iso2}` : ''}`} photo={speeches[0].photoUrl} />
+            <T style={{ marginTop: 6, lineHeight: 24, writingDirection: 'rtl', textAlign: 'right' }}>
+              {(speeches[0].arabicText || speeches[0].sourceText).replace(/\s+/g, ' ').trim().slice(0, 90)}
+            </T>
+            <T size={12} color={colors.green} style={{ marginTop: 6 }}>{i18n.t('fullTalk')}</T>
+          </Card>
+        </Pressable>
       ) : null}
+      <Modal visible={talkOpen} transparent animationType="fade" onRequestClose={() => setTalkOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,42,35,0.45)', justifyContent: 'flex-end' }} onPress={() => setTalkOpen(false)}>
+          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.ivory, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '80%', paddingTop: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16 }}>
+              <T weight="bold">{i18n.t('fullTalk')}</T>
+              <Button label={i18n.t('close')} kind="ghost" onPress={() => setTalkOpen(false)} />
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 + Math.max(insets.bottom, 12) }}>
+              {speeches.map((item) => <SpeechCard key={item.id} item={item} />)}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <T weight="bold" style={{ marginBottom: 8 }}>{i18n.t('queue')}</T>
       {floor && floor.queue.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('emptyQueue')}</T> : null}
       {floor?.queue.map((item) => (
         <Card key={item.id}>
-          <T weight="semi">{i18n.n(item.rank)}. {i18n.text(item.fullName)}</T>
+          <Named name={`${i18n.n(item.rank)}. ${i18n.text(item.fullName)}`} photo={item.photoUrl} weight="semi" />
           <T color={colors.muted} size={13}>{item.iso2} · {item.status}</T>
-          {canManageFloor && item.status === 'queued' && !floor.floor ? (
-            <Button label={i18n.t('grantFloor')} disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} />
+          {canManageFloor && item.status === 'queued' ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {!floor.floor ? <Button label={i18n.t('grantFloor')} disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} /> : null}
+              <Button label={i18n.t('declineFloor')} kind="danger" disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/decline`)} />
+            </View>
           ) : null}
         </Card>
       ))}
@@ -285,9 +346,9 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       </View>
       <Modal visible={selected !== null} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,42,35,0.45)', justifyContent: 'flex-end' }} onPress={() => setSelected(null)}>
-          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 22 }}>
+          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 22, paddingBottom: 22 + Math.max(insets.bottom, 12) }}>
             <T size={12} color={colors.gold} weight="semi">{i18n.t('seatInfo')} · {selected?.label}</T>
-            <T weight="bold" size={22} style={{ marginTop: 6 }}>{selected?.fullName ? i18n.text(selected.fullName) : i18n.t('seatEmpty')}</T>
+            <View style={{ marginTop: 6 }}><Named name={selected?.fullName ? i18n.text(selected.fullName) : i18n.t('seatEmpty')} photo={selected?.photoUrl} size={22} /></View>
             {selected?.iso2 ? <T color={colors.muted}>{selected.iso2}{selected.mine ? ` · ${i18n.t('you')}` : ''}</T> : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
               <Badge label={selected?.present ? i18n.t('present') : i18n.t('absent')} tone={selected?.present ? 'green' : 'gold'} />
@@ -362,7 +423,7 @@ function SpeechCard({ item }: { item: SpeechTranscript }) {
     <Animated.View style={{ opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <T weight="semi">{i18n.text(item.fullName)}{item.iso2 ? ` · ${item.iso2}` : ''}</T>
+          <Named name={`${i18n.text(item.fullName)}${item.iso2 ? ` · ${item.iso2}` : ''}`} photo={item.photoUrl} weight="semi" />
           <Badge label={languageLabel} tone={foreign ? 'gold' : 'green'} />
         </View>
         <T size={12} color={colors.muted}>{i18n.when(item.savedAt)}</T>

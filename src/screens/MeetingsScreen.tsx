@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { api } from '../api';
+import { api, openPdf } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
-import { Badge, Button, Card, Loading, Screen, T, useAppNav, useHeader, voteStateLabel } from '../ui';
+import { Badge, Button, Card, LiveMark, Loading, Screen, T, useAppNav, useHeader, voteStateLabel } from '../ui';
 
 export function MeetingsScreen() {
   const i18n = useI18n();
@@ -35,7 +35,7 @@ export function MeetingsScreen() {
     <FlatList
       style={{ flex: 1, backgroundColor: colors.ivory }}
       contentContainerStyle={{ padding: 16 }}
-      data={[...(rows ?? [])].sort((a, b) => sittingRank(a.liveState) - sittingRank(b.liveState))}
+      data={[...(rows ?? [])].sort((a, b) => sittingRank(a) - sittingRank(b))}
       keyExtractor={(item) => item.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
       ListEmptyComponent={<T color={colors.muted}>{i18n.t('empty')}</T>}
@@ -43,9 +43,9 @@ export function MeetingsScreen() {
         <Rise delay={Math.min(index, 6) * 50}>
         <Pressable onPress={() => navigation.navigate('Meeting', { id: item.id })}>
           <Card gold={item.status === 'in_session'}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <Badge label={i18n.text(item.statusName) || item.status} tone={item.liveState === 'open' ? 'green' : 'muted'} />
-              {item.liveState === 'open' || item.liveState === 'suspended' ? <Badge label={item.liveState === 'open' ? i18n.t('live') : i18n.t('sittingSuspended')} tone="gold" /> : null}
+              {item.liveState === 'open' ? <LiveMark label={i18n.t('live')} /> : item.liveState === 'suspended' ? <Badge label={i18n.t('sittingSuspended')} tone="gold" /> : null}
             </View>
             <T weight="bold" size={18} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
             <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{i18n.text(item.body.name)}</T>
@@ -90,23 +90,23 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         <T color={colors.muted} size={14}>{i18n.when(meeting.startsAt)} – {i18n.when(meeting.endsAt)}</T>
         <T size={14} style={{ marginTop: 4 }}>{i18n.text(meeting.venueName)}{meeting.venueCity ? ` · ${meeting.venueCity}` : ''}</T>
         <T size={14} color={colors.green} style={{ marginTop: 10 }}>{i18n.t('noVideo')}</T>
-        {meeting.liveSessionId && (meeting.liveState === 'open' || meeting.liveState === 'suspended') ? (
-          <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />
-        ) : meeting.liveState === 'closed' ? <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T> : null}
+        {meeting.liveState === 'open' ? <LiveMark label={i18n.t('live')} /> : null}
+        <HallEntry meeting={meeting} />
       </Card>
       </Rise>
 
       <Rise delay={80}>
       <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('sharedDocs')}</T>
       {shared.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T> : shared.map((doc) => (
-        <Pressable key={doc.id} onPress={() => navigation.navigate('Document', { id: doc.id })}>
-          <Card>
+        <Card key={doc.id}>
+          <Pressable onPress={() => navigation.navigate('Document', { id: doc.id })}>
             <Badge label={doc.mimeType?.includes('pdf') ? 'PDF' : i18n.t('sharedDocs')} tone="gold" />
             <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(doc.title)}</T>
             <T color={colors.muted} size={13}>{doc.referenceNo}</T>
             <T color={colors.green} size={13} style={{ marginTop: 4 }}>{i18n.t('openShared')}</T>
-          </Card>
-        </Pressable>
+          </Pressable>
+          {doc.hasFile ? <Button label={i18n.t('openFile')} kind="ghost" onPress={() => void openPdf(`/documents/${doc.id}/file`, doc.referenceNo || doc.id)} /> : null}
+        </Card>
       ))}
       </Rise>
 
@@ -144,8 +144,23 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
   );
 }
 
-function sittingRank(state: string | null) {
-  if (state === 'open') return 0;
-  if (state === 'suspended') return 1;
-  return 2;
+function sittingRank(item: { liveState: string | null; invited?: boolean }) {
+  if (item.liveState === 'open' && item.invited) return 0;
+  if (item.liveState === 'open') return 1;
+  if (item.invited && item.liveState === 'suspended') return 2;
+  if (item.invited) return 3;
+  return 4;
+}
+
+function HallEntry({ meeting }: { meeting: MeetingDetail }) {
+  const i18n = useI18n();
+  const navigation = useAppNav();
+  const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
+  if (meeting.liveState === 'open' && meeting.liveSessionId && (meeting.invited || staff)) {
+    return <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />;
+  }
+  if (meeting.liveState === 'suspended') return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('sittingRaised')}</T>;
+  if (meeting.liveState === 'open') return <T color={colors.danger} size={14} style={{ marginTop: 10 }}>{i18n.t('notInvited')}</T>;
+  if (meeting.liveState === 'closed') return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T>;
+  return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('notStarted')}</T>;
 }

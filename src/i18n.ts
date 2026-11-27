@@ -66,6 +66,7 @@ const ar = {
   nobodySpeaking: 'لا أحد على المنصة.',
   requestFloor: 'طلب الكلمة',
   grantFloor: 'قبول الكلمة',
+  declineFloor: 'رفض الكلمة',
   endTurn: 'إنهاء الكلمة',
   queue: 'الانتظار',
   emptyQueue: 'لا طلبات كلمة.',
@@ -129,6 +130,12 @@ const ar = {
   sharedDocs: 'مستندات مشتركة',
   noVideo: 'لا يوجد بث مرئي. مواد الجلسة مستندات مشتركة، وملفات الأمانة بصيغة PDF.',
   openShared: 'فتح المستند',
+  notInvited: 'لست مدعواً إلى هذه الجلسة، ولا يمكن دخول القاعة.',
+  sittingRaised: 'الجلسة مرفوعة. الدخول بعد استئنافها.',
+  notStarted: 'الجلسة لم تبدأ بعد.',
+  sessionDocs: 'مستندات الجلسة',
+  openFile: 'عرض الملف وتنزيله',
+  fullTalk: 'الكلام كاملاً',
 } as const;
 
 const en: Record<keyof typeof ar, string> = {
@@ -197,6 +204,7 @@ const en: Record<keyof typeof ar, string> = {
   nobodySpeaking: 'Nobody has the floor.',
   requestFloor: 'Request the floor',
   grantFloor: 'Grant the floor',
+  declineFloor: 'Decline the floor',
   endTurn: 'End the turn',
   queue: 'Queue',
   emptyQueue: 'No speaking requests.',
@@ -260,6 +268,12 @@ const en: Record<keyof typeof ar, string> = {
   sharedDocs: 'Shared documents',
   noVideo: 'There is no video feed. Sitting materials are shared documents, and secretariat files are PDFs.',
   openShared: 'Open document',
+  notInvited: 'You are not invited, so the chamber stays closed.',
+  sittingRaised: 'The sitting is suspended. Enter after it resumes.',
+  notStarted: 'The sitting has not started.',
+  sessionDocs: 'Sitting documents',
+  openFile: 'View and download',
+  fullTalk: 'Full speech',
 };
 
 const fr: Record<keyof typeof ar, string> = {
@@ -328,6 +342,7 @@ const fr: Record<keyof typeof ar, string> = {
   nobodySpeaking: 'Personne n’a la parole.',
   requestFloor: 'Demander la parole',
   grantFloor: 'Donner la parole',
+  declineFloor: 'Refuser la parole',
   endTurn: 'Clore l’intervention',
   queue: 'File',
   emptyQueue: 'Aucune demande de parole.',
@@ -391,6 +406,12 @@ const fr: Record<keyof typeof ar, string> = {
   sharedDocs: 'Documents partagés',
   noVideo: 'Il n’y a pas de flux vidéo. Les pièces de la séance sont des documents partagés, et les fichiers du secrétariat sont des PDF.',
   openShared: 'Ouvrir le document',
+  notInvited: 'Vous n’êtes pas invité, la salle reste fermée.',
+  sittingRaised: 'La séance est suspendue. L’entrée se fait après la reprise.',
+  notStarted: 'La séance n’a pas commencé.',
+  sessionDocs: 'Documents de la séance',
+  openFile: 'Voir et télécharger',
+  fullTalk: 'Intervention complète',
 };
 
 export type CopyKey = keyof typeof ar;

@@ -17,6 +17,7 @@ export type User = {
   permissions: string[];
   demoAccount: boolean;
   synthetic: boolean;
+  photoUrl?: string | null;
 };
 
 export type Meeting = {
@@ -34,6 +35,7 @@ export type Meeting = {
   venueCity: string | null;
   liveSessionId: string | null;
   liveState: string | null;
+  invited?: boolean;
 };
 
 export type AgendaDocument = {
@@ -44,6 +46,7 @@ export type AgendaDocument = {
   level: number;
   classificationName: I18nText;
   mimeType?: string | null;
+  hasFile?: boolean;
 };
 
 export type AgendaItem = {
@@ -122,6 +125,7 @@ export type Sitting = {
   quorumBase: number;
   quorumRequired: number;
   hasQuorum: boolean;
+  invited?: boolean;
 };
 
 export type HomePayload = {
@@ -154,6 +158,7 @@ export type Member = {
   membershipId: string;
   memberNumber: string;
   fullName: I18nText;
+  photoUrl?: string | null;
   honorific: I18nText;
   gender?: string | null;
   biography?: I18nText;
@@ -171,6 +176,7 @@ export type MemberDetail = Omit<Member, 'committees'> & {
 export type BodyOffice = {
   membershipId: string;
   name: I18nText;
+  photoUrl?: string | null;
   office: string;
   officeName: I18nText;
   seatNo: number | null;
@@ -190,6 +196,7 @@ export type Body = {
 export type BureauSeat = {
   membershipId: string;
   fullName: I18nText;
+  photoUrl?: string | null;
   officeCode: string;
   officeName: I18nText;
   bodyName: I18nText;
@@ -210,6 +217,7 @@ export type DocumentRow = {
   level: number;
   classificationName: I18nText;
   watermark: boolean;
+  hasFile?: boolean;
 };
 
 export type DocumentDetail = DocumentRow & {
@@ -244,6 +252,7 @@ export type SpeechTranscript = {
   id: string;
   floorTurnId: string;
   fullName: I18nText;
+  photoUrl?: string | null;
   iso2: string | null;
   sourceLanguage: string;
   sourceText: string;
@@ -256,7 +265,7 @@ export type SpeechTranscript = {
 };
 
 export type FloorState = {
-  floor: { id: string; fullName: I18nText; allottedSeconds: number; startedAt: string; mine?: boolean } | null;
+  floor: { id: string; fullName: I18nText; photoUrl?: string | null; allottedSeconds: number; startedAt: string; mine?: boolean } | null;
   queue: {
     id: string;
     kind: string;
@@ -264,6 +273,7 @@ export type FloorState = {
     rank: number;
     requestedAt: string;
     fullName: I18nText;
+    photoUrl?: string | null;
     iso2: string | null;
   }[];
 };
@@ -273,6 +283,7 @@ export type Seat = {
   x: number;
   y: number;
   fullName: I18nText;
+  photoUrl?: string | null;
   iso2: string | null;
   present: boolean;
   speaking: boolean;

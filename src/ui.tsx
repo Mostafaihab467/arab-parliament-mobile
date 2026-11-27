@@ -1,6 +1,8 @@
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,8 +13,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { apiBaseUrl } from './api';
 import { useI18n, useSession } from './session';
 import { colors, face } from './theme';
 import type { RootStackParamList } from './types';
@@ -31,6 +36,49 @@ export function useHeader(title: string) {
       ),
     });
   }, [fontsReady, navigation, title]);
+}
+
+export function personPhoto(photo?: string | null) {
+  if (!photo) return null;
+  return photo.startsWith('http') ? photo : `${apiBaseUrl.replace(/\/v1$/, '')}${photo}`;
+}
+
+export function Face({ name, photo, size = 40 }: { name: string; photo?: string | null; size?: number }) {
+  const uri = personPhoto(photo);
+  if (uri) {
+    return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.line }} />;
+  }
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}>
+      <T size={Math.max(12, Math.round(size * 0.38))} color={colors.ivory} weight="bold">{name.trim().slice(0, 1) || '•'}</T>
+    </View>
+  );
+}
+
+export function Named({
+  name,
+  photo,
+  weight = 'bold',
+  size = 16,
+  color = colors.ink,
+  extra,
+}: {
+  name: string;
+  photo?: string | null;
+  weight?: 'regular' | 'semi' | 'bold';
+  size?: number;
+  color?: string;
+  extra?: string;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+      <Face name={name} photo={photo} size={Math.max(32, size + 16)} />
+      <View style={{ flex: 1 }}>
+        <T weight={weight} size={size} color={color}>{name}</T>
+        {extra ? <T size={13} color={colors.muted}>{extra}</T> : null}
+      </View>
+    </View>
+  );
 }
 
 export function T({
@@ -61,9 +109,15 @@ export function Screen({
   children: ReactNode;
   scroll?: boolean;
 }) {
-  if (!scroll) return <View style={styles.screen}>{children}</View>;
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(24, insets.bottom + 16);
+  if (!scroll) return <View style={[styles.screen, { paddingBottom: insets.bottom }]}>{children}</View>;
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingBottom: bottom, paddingLeft: Math.max(16, insets.left + 16), paddingRight: Math.max(16, insets.right + 16) }]}
+      keyboardShouldPersistTaps="handled"
+    >
       {children}
     </ScrollView>
   );
@@ -158,6 +212,24 @@ export function outcomeLabel(outcome: string | null | undefined, label: (key: 'o
   if (outcome === 'rejected') return label('outcomeRejected');
   if (outcome === 'carried' || outcome === 'adopted' || outcome === 'passed') return label('outcomeAdopted');
   return outcome;
+}
+
+export function LiveMark({ label }: { label: string }) {
+  const glow = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    const pulse = Animated.loop(Animated.sequence([
+      Animated.timing(glow, { toValue: 1, duration: 700, useNativeDriver: true }),
+      Animated.timing(glow, { toValue: 0.3, duration: 700, useNativeDriver: true }),
+    ]));
+    pulse.start();
+    return () => pulse.stop();
+  }, [glow]);
+  return (
+    <Animated.View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: glow }}>
+      <Ionicons name="radio" size={16} color={colors.gold} />
+      <T size={12} weight="semi" color={colors.gold}>{label}</T>
+    </Animated.View>
+  );
 }
 
 const styles = StyleSheet.create({

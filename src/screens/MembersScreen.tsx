@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Body, BureauSeat, Member, MemberDetail, StateRow } from '../types';
-import { Badge, Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
+import { Badge, Card, Loading, Named, Screen, T, useAppNav, useHeader } from '../ui';
 
 export function MembersScreen() {
   const i18n = useI18n();
@@ -87,7 +87,7 @@ export function MembersScreen() {
             <Pressable onPress={() => navigation.navigate('Member', { id: item.membershipId })}>
               <Card>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                  <T weight="bold" style={{ flex: 1 }}>{i18n.text(item.fullName)}</T>
+                  <Named name={i18n.text(item.fullName)} photo={item.photoUrl} />
                   {item.synthetic ? <Badge label={i18n.t('development')} tone="muted" /> : null}
                 </View>
                 <T color={colors.muted} size={14}>{item.iso2} · {i18n.text(item.stateName)} · {item.memberNumber}</T>
@@ -105,7 +105,7 @@ export function MembersScreen() {
               <T color={colors.muted} size={13}>{item.code} · {i18n.fill('membersCount', { count: item.memberCount })}</T>
               {item.offices.map((office) => (
                 <Pressable key={`${office.membershipId}-${office.office}`} onPress={() => navigation.navigate('Member', { id: office.membershipId })}>
-                  <T style={{ marginTop: 8 }}>{i18n.text(office.officeName)} · {i18n.text(office.name)} · {office.iso2}</T>
+                  <View style={{ marginTop: 8 }}><Named name={`${i18n.text(office.officeName)} · ${i18n.text(office.name)}`} photo={office.photoUrl} size={15} extra={office.iso2} /></View>
                 </Pressable>
               ))}
             </Card>
@@ -119,7 +119,7 @@ export function MembersScreen() {
             <Pressable key={`${item.membershipId}-${item.officeCode}-${i18n.text(item.bodyName)}`} onPress={() => navigation.navigate('Member', { id: item.membershipId })}>
               <Card>
                 <T size={13} color={colors.gold} weight="semi">{i18n.text(item.officeName)} · {i18n.text(item.bodyName)}</T>
-                <T weight="bold" style={{ marginTop: 4 }}>{i18n.text(item.fullName)}</T>
+                <View style={{ marginTop: 4 }}><Named name={i18n.text(item.fullName)} photo={item.photoUrl} /></View>
                 <T color={colors.muted} size={14}>{item.iso2} · {i18n.text(item.stateName)}</T>
               </Card>
             </Pressable>
@@ -154,7 +154,7 @@ export function MemberScreen({ route }: { route: { params: { id: string } } }) {
   return (
     <Screen>
       <Card gold>
-        <T weight="bold" size={24}>{i18n.text(member.fullName)}</T>
+        <Named name={i18n.text(member.fullName)} photo={member.photoUrl} size={24} />
         <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(member.honorific)} · {member.iso2} · {i18n.text(member.stateName)}</T>
         <T color={colors.muted} size={14}>{member.memberNumber}</T>
         {member.synthetic ? <T color={colors.danger} size={14} style={{ marginTop: 8 }}>{i18n.t('samplePerson')}</T> : null}

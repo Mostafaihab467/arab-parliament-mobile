@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
 import { apiBaseUrl } from './config';
 import { uuid } from './format';
 
@@ -105,6 +106,30 @@ export async function api<T>(path: string, options: { method?: string; body?: un
       if (next) return attempt(next);
     }
     throw error;
+  }
+}
+
+export async function openPdf(path: string, name: string) {
+  const save = (token: string | null) => {
+    const safe = (name || 'document').replace(/[^\w\u0600-\u06FF.-]+/g, '_').slice(0, 60);
+    const file = new File(Paths.cache, safe.toLowerCase().endsWith('.pdf') ? safe : `${safe}.pdf`);
+    return File.downloadFileAsync(`${bridge.getBase()}${path}`, file, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'x-platform': Platform.OS,
+        ...(bridge.getDevice() ? { 'x-device-id': bridge.getDevice() } : {}),
+      },
+      idempotent: true,
+    });
+  };
+  try {
+    const file = await save(bridge.getToken());
+    await file.preview();
+  } catch (error) {
+    const next = await bridge.refresh();
+    if (!next) throw error;
+    const file = await save(next);
+    await file.preview();
   }
 }
 

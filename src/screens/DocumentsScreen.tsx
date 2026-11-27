@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
-import { api } from '../api';
+import { api, openPdf } from '../api';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { DocumentDetail, DocumentRow } from '../types';
-import { Badge, Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
+import { Badge, Button, Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
 
 export function DocumentsScreen() {
   const i18n = useI18n();
@@ -50,6 +50,7 @@ export function DocumentScreen({ route }: { route: { params: { id: string } } })
   const i18n = useI18n();
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   useHeader(i18n.t('documents'));
 
   useEffect(() => {
@@ -74,6 +75,18 @@ export function DocumentScreen({ route }: { route: { params: { id: string } } })
         <T weight="bold" size={22} style={{ marginTop: 8 }}>{i18n.text(document.title)}</T>
         <T color={colors.muted} size={14}>{document.referenceNo} · {i18n.when(document.createdAt)}</T>
         {document.watermark ? <T size={13} color={colors.danger} style={{ marginTop: 8 }}>{i18n.t('watermarkNote')}</T> : null}
+        {document.hasFile ? (
+          <Button
+            label={i18n.t('openFile')}
+            onPress={() => {
+              setFileError(null);
+              void openPdf(`/documents/${document.id}/file`, document.referenceNo || document.id).catch((caught: unknown) => {
+                setFileError(caught instanceof Error ? caught.message : i18n.t('retry'));
+              });
+            }}
+          />
+        ) : null}
+        {fileError ? <T color={colors.danger} size={13}>{fileError}</T> : null}
       </Card>
       <View>
         <Card>

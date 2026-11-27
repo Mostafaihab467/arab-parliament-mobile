@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Decision, Flag, Instrument, Locale } from '../types';
-import { Button, Card, Screen, T, useAppNav } from '../ui';
+import { Button, Card, Named, Screen, T, useAppNav } from '../ui';
 
 export function MoreScreen() {
   const i18n = useI18n();
@@ -40,7 +40,7 @@ export function MoreScreen() {
   return (
     <Screen>
       <Card gold>
-        <T weight="bold" size={22}>{i18n.text(i18n.user?.fullName)}</T>
+        <Named name={i18n.text(i18n.user?.fullName)} photo={i18n.user?.photoUrl} size={22} />
         <T color={colors.muted}>{i18n.user?.memberNumber || i18n.user?.roles.join(' · ')}</T>
         {i18n.user?.demoAccount ? <T size={13} color={colors.gold} style={{ marginTop: 6 }}>{i18n.t('development')}</T> : null}
       </Card>

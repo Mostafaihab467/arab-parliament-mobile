@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, NewsItem } from '../types';
-import { Badge, Button, Card, Loading, T, useAppNav } from '../ui';
+import { Badge, Button, Card, LiveMark, Loading, Named, T, useAppNav } from '../ui';
 
 export function HomeScreen() {
   const i18n = useI18n();
@@ -53,7 +53,7 @@ export function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
     >
       <T size={13} color={colors.gold} weight="semi">{i18n.t('greeting')}</T>
-      <T weight="bold" size={26}>{name}</T>
+      <Named name={name} photo={i18n.user?.photoUrl} size={26} />
       <T color={colors.muted} style={{ marginBottom: 14 }}>{[honorific, state, i18n.user?.memberNumber].filter(Boolean).join(' · ')}</T>
 
       {banner ? (
@@ -67,9 +67,14 @@ export function HomeScreen() {
       {(home?.sittings?.length ?? 0) > 0 ? (
         <>
           <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('sittingsNow')}</T>
-          {home?.sittings?.map((sitting) => (
+          {[...(home?.sittings ?? [])].sort((a, b) => sittingOrder(a) - sittingOrder(b)).map((sitting) => {
+            const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
+            const enter = sitting.state === 'open' && (sitting.invited || staff);
+            return (
             <Card gold={sitting.state === 'open'} key={sitting.id}>
-              <Badge label={sitting.state === 'open' ? i18n.t('live') : sitting.state === 'suspended' ? i18n.t('sittingSuspended') : i18n.t('sittingClosed')} tone={sitting.state === 'open' ? 'green' : 'gold'} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                {sitting.state === 'open' ? <LiveMark label={i18n.t('live')} /> : <Badge label={sitting.state === 'suspended' ? i18n.t('sittingSuspended') : i18n.t('sittingClosed')} tone="gold" />}
+              </View>
               <T weight="bold" size={20} style={{ marginTop: 8 }}>{i18n.text(sitting.title)}</T>
               <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(sitting.bodyName)} · {sitting.bodyCode}</T>
               <T color={colors.muted} size={14}>{i18n.text(sitting.venueName)}{sitting.venueCity ? ` · ${sitting.venueCity}` : ''}</T>
@@ -79,9 +84,15 @@ export function HomeScreen() {
               <T style={{ marginTop: 4 }}>
                 {i18n.fill('presentOf', { present: sitting.present, base: sitting.quorumBase, required: sitting.quorumRequired })}
               </T>
-              <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
+              {enter ? <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} /> : null}
+              {sitting.state === 'suspended' ? <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('sittingRaised')}</T> : null}
+              {sitting.state === 'open' && !enter ? <T color={colors.danger} size={14} style={{ marginTop: 10 }}>{i18n.t('notInvited')}</T> : null}
+              {sitting.state === 'closed' ? (
+                <Button label={i18n.t('sessionDocs')} kind="ghost" onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })} />
+              ) : null}
             </Card>
-          ))}
+            );
+          })}
         </>
       ) : <Card><T color={colors.muted}>{i18n.t('noLive')}</T></Card>}
 
@@ -141,6 +152,13 @@ export function HomeScreen() {
       ))}
     </ScrollView>
   );
+}
+
+function sittingOrder(item: { state: string; invited?: boolean }) {
+  if (item.state === 'open' && item.invited) return 0;
+  if (item.state === 'open') return 1;
+  if (item.invited) return 2;
+  return 3;
 }
 
 function waitingLabel(kind: string, label: ReturnType<typeof useI18n>['t']) {

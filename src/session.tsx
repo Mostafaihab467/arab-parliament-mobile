@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { api, apiBaseUrl, bindAuth, deviceUuid, raw } from './api';
+import { startSessionAlerts, stopSessionAlerts } from './push';
 import { blocksText, fill, formatWhen, numerals, pick } from './format';
 import { t, type CopyKey } from './i18n';
 import { readStore, writeStore } from './storage';
@@ -43,6 +44,8 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
     setBaseUrl(next.baseUrl);
     setToken(next.token);
     setTick((value) => value + 1);
+    if (next.token && next.refreshToken) void startSessionAlerts(next.baseUrl, next.token, next.refreshToken);
+    else void stopSessionAlerts();
   }
 
   useEffect(() => {

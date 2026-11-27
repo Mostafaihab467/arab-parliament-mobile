@@ -188,3 +188,15 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+def googleServices = file("google-services.json")
+if (!googleServices.exists()) googleServices = file("../../google-services.json")
+if (googleServices.exists()) {
+    if (googleServices.absolutePath != file("google-services.json").absolutePath) {
+        copy {
+            from googleServices
+            into "."
+        }
+    }
+    apply plugin: "com.google.gms.google-services"
+}
