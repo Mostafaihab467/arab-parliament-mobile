@@ -4,7 +4,7 @@ import { api, apiBaseUrl, bindAuth, deviceUuid, raw } from './api';
 import { startSessionAlerts, stopSessionAlerts } from './push';
 import { blocksText, fill, formatWhen, numerals, pick } from './format';
 import { t, type CopyKey } from './i18n';
-import { readStore, writeStore } from './storage';
+import { biometricAvailable, promptFingerprint, readStore, writeStore } from './storage';
 import type { I18nText, Locale, User } from './types';
 
 type SavedSession = { accessToken: string; refreshToken: string };
@@ -21,6 +21,11 @@ type SessionValue = {
   fontsReady: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  locked: boolean;
+  biometricOn: boolean;
+  biometricReady: boolean;
+  unlock: () => Promise<'opened' | 'needs-password' | 'cancelled'>;
+  enableBiometric: () => Promise<boolean>;
   updateProfile: (patch: { locale?: Locale; arabicIndicNumerals?: boolean }) => Promise<void>;
 };
 
@@ -33,6 +38,10 @@ function asLocale(value: string | undefined): Locale {
 export function SessionProvider({ children, fontsReady }: { children: ReactNode; fontsReady: boolean }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [biometricOn, setBiometricOn] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const biometricRef = useRef(false);
   const stateRef = useRef<AuthState>({ token: null, refreshToken: null, baseUrl: apiBaseUrl });
   const deviceRef = useRef('');
   const [baseUrl, setBaseUrl] = useState(apiBaseUrl);
@@ -46,6 +55,15 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
     setTick((value) => value + 1);
     if (next.token && next.refreshToken) void startSessionAlerts(next.baseUrl, next.token, next.refreshToken);
     else void stopSessionAlerts();
+  }
+
+  async function persistSession(saved: SavedSession) {
+    try {
+      await writeStore('ap.session', null);
+    } catch {
+      // A missing key is already clear.
+    }
+    await writeStore('ap.session', JSON.stringify(saved));
   }
 
   useEffect(() => {
@@ -65,7 +83,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
           });
           remember({ token: data.accessToken, refreshToken: data.refreshToken, baseUrl: current.baseUrl });
           setUser(data.user);
-          await writeStore('ap.session', JSON.stringify({ accessToken: data.accessToken, refreshToken: data.refreshToken }));
+          await persistSession({ accessToken: data.accessToken, refreshToken: data.refreshToken });
           return data.accessToken;
         } catch {
           return null;
@@ -80,6 +98,16 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
       const base = apiBaseUrl.replace(/\/$/, '');
       stateRef.current = { token: null, refreshToken: null, baseUrl: base };
       setBaseUrl(base);
+      const canBiometric = await biometricAvailable();
+      setBiometricReady(canBiometric);
+      const bio = await readStore('ap.biometric');
+      biometricRef.current = bio === '1' && canBiometric;
+      setBiometricOn(biometricRef.current);
+      if (biometricRef.current) {
+        setLocked(true);
+        setReady(true);
+        return;
+      }
       const rawSession = await readStore('ap.session');
       if (rawSession) {
         try {
@@ -113,6 +141,9 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
       baseUrl,
       token,
       fontsReady,
+      locked,
+      biometricOn,
+      biometricReady,
       login: async (identifier, password) => {
         const base = apiBaseUrl.replace(/\/$/, '');
         const data = await raw<{ accessToken: string; refreshToken: string; user: User }>('/auth/login', {
@@ -123,12 +154,58 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
         });
         remember({ token: data.accessToken, refreshToken: data.refreshToken, baseUrl: base });
         setUser(data.user);
-        await writeStore('ap.session', JSON.stringify({ accessToken: data.accessToken, refreshToken: data.refreshToken }));
+        setLocked(false);
+        const saved = { accessToken: data.accessToken, refreshToken: data.refreshToken };
+        await persistSession(saved);
+        if (biometricRef.current) {
+          await writeStore('ap.biometric', '1');
+          setBiometricOn(true);
+        } else if (await biometricAvailable()) {
+          const finger = await promptFingerprint('ضع إصبعك لتفعيل الدخول بالبصمة');
+          if (finger === 'ok') {
+            biometricRef.current = true;
+            await writeStore('ap.biometric', '1');
+            setBiometricOn(true);
+          }
+        }
+      },
+      unlock: async () => {
+        const finger = await promptFingerprint('ضع إصبعك لفتح البرلمان العربي');
+        if (finger !== 'ok') return 'cancelled';
+        biometricRef.current = true;
+        const rawSession = await readStore('ap.session');
+        if (!rawSession) return 'needs-password';
+        try {
+          const saved = JSON.parse(rawSession) as SavedSession;
+          const base = apiBaseUrl.replace(/\/$/, '');
+          const me = await raw<User>('/me', { token: saved.accessToken, base, device: deviceRef.current });
+          remember({ token: saved.accessToken, refreshToken: saved.refreshToken, baseUrl: base });
+          setUser(me);
+          setLocked(false);
+          biometricRef.current = true;
+          await writeStore('ap.biometric', '1');
+          setBiometricOn(true);
+          return 'opened';
+        } catch {
+          return 'needs-password';
+        }
+      },
+      enableBiometric: async () => {
+        const current = stateRef.current;
+        if (!current.token || !current.refreshToken) return false;
+        if (!await biometricAvailable()) return false;
+        const finger = await promptFingerprint('ضع إصبعك لتفعيل الدخول بالبصمة');
+        if (finger !== 'ok') return false;
+        biometricRef.current = true;
+        await writeStore('ap.biometric', '1');
+        setBiometricOn(true);
+        return true;
       },
       logout: async () => {
         const current = stateRef.current;
         remember({ token: null, refreshToken: null, baseUrl: current.baseUrl });
         setUser(null);
+        setLocked(false);
         await writeStore('ap.session', null);
         if (current.token) {
           try {
@@ -143,7 +220,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
         setUser(updated);
       },
     };
-  }, [ready, user, baseUrl, token, fontsReady]);
+  }, [ready, user, baseUrl, token, fontsReady, locked, biometricOn, biometricReady]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

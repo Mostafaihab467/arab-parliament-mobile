@@ -7,7 +7,7 @@ import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
-import { Badge, Button, Card, LiveMark, Loading, NoticeCard, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
+import { Badge, Button, Card, Field, LiveMark, Loading, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
 
 export function MeetingsScreen() {
   const i18n = useI18n();
@@ -15,6 +15,7 @@ export function MeetingsScreen() {
   const [rows, setRows] = useState<Meeting[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [day, setDay] = useState<string | null>(null);
   const { frame } = useContentFrame();
 
   const load = useCallback(async () => {
@@ -32,12 +33,17 @@ export function MeetingsScreen() {
   if (!rows && !error) return <Loading />;
   if (!rows && error) return <Loading error={error} onRetry={() => void load()} />;
 
+  const shown = [...(rows ?? [])]
+    .filter((item) => !day || (item.startsAt ?? '').slice(0, 10) === day)
+    .sort((a, b) => sittingRank(a) - sittingRank(b));
+
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: colors.ivory }}
       contentContainerStyle={[{ padding: 16 }, frame]}
-      data={[...(rows ?? [])].sort((a, b) => sittingRank(a) - sittingRank(b))}
+      data={shown}
       keyExtractor={(item) => item.id}
+      ListHeaderComponent={<MeetingCalendar meetings={rows ?? []} selected={day} onSelect={setDay} />}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
       ListEmptyComponent={<T color={colors.muted}>{i18n.t('empty')}</T>}
       renderItem={({ item, index }) => (
@@ -97,6 +103,7 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         <HallEntry meeting={meeting} />
       </Card>
       </Rise>
+      <AttendanceCard meeting={meeting} onChanged={() => void load()} />
 
       <Rise delay={80}>
       <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('sharedDocs')}</T>
@@ -179,9 +186,11 @@ function sittingRank(item: { liveState: string | null; invited?: boolean }) {
 function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   const i18n = useI18n();
   const navigation = useAppNav();
-  const [blocked, setBlocked] = useState<string | null>(null);
   const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
   const open = meeting.liveState === 'open' && meeting.liveSessionId && (meeting.invited || staff);
+  if (open && meeting.liveSessionId) {
+    return <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />;
+  }
   const reason = meeting.liveState === 'suspended'
     ? i18n.t('sittingRaised')
     : meeting.liveState === 'open'
@@ -189,16 +198,83 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
       : meeting.liveState === 'closed'
         ? i18n.t('closedSitting')
         : i18n.t('notStarted');
+  return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>;
+}
+
+function AttendanceCard({ meeting, onChanged }: { meeting: MeetingDetail; onChanged: () => void }) {
+  const i18n = useI18n();
+  const [reason, setReason] = useState(meeting.myApology?.reason ?? '');
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!meeting.invited) return null;
   return (
-    <>
+    <Card>
+      <T weight="bold">{i18n.t('markAttendance')}</T>
+      {meeting.myAttendance === 'in' ? <T color={colors.ok} size={14} style={{ marginTop: 6 }}>{i18n.t('attendanceMarked')}</T> : null}
+      {meeting.liveState === 'open' && meeting.liveSessionId && meeting.myAttendance !== 'in' ? (
+        <Button
+          label={i18n.t('markAttendance')}
+          disabled={busy}
+          onPress={() => {
+            setBusy(true);
+            void api(`/sessions/${meeting.liveSessionId}/attendance`, { method: 'POST', body: { direction: 'in' } })
+              .then(() => { setNote(i18n.t('attendanceMarked')); onChanged(); })
+              .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
+              .finally(() => setBusy(false));
+          }}
+        />
+      ) : null}
+      <Field label={i18n.t('apologyHint')} value={reason} onChangeText={setReason} />
       <Button
-        label={i18n.t('openSitting')}
+        label={busy ? i18n.t('loading') : i18n.t('apology')}
+        kind="ghost"
+        disabled={busy || !reason.trim()}
         onPress={() => {
-          if (open && meeting.liveSessionId) navigation.navigate('Live', { sessionId: meeting.liveSessionId });
-          else setBlocked(reason);
+          setBusy(true);
+          void api(`/meetings/${meeting.id}/apology`, { method: 'POST', body: { reason: reason.trim() } })
+            .then(() => { setNote(i18n.t('apologySent')); onChanged(); })
+            .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
+            .finally(() => setBusy(false));
         }}
       />
-      {blocked ? <NoticeCard title={i18n.t('hallBlocked')} body={blocked} closeLabel={i18n.t('understood')} onClose={() => setBlocked(null)} /> : null}
-    </>
+      {meeting.myApology ? <T color={colors.muted} size={13}>{i18n.t('apologySent')} · {meeting.myApology.reason}</T> : null}
+      {note ? <T size={13} color={colors.green} style={{ marginTop: 6 }}>{note}</T> : null}
+    </Card>
+  );
+}
+
+function MeetingCalendar({ meetings, selected, onSelect }: { meetings: Meeting[]; selected: string | null; onSelect: (day: string | null) => void }) {
+  const i18n = useI18n();
+  const anchor = meetings.find((item) => item.startsAt)?.startsAt ?? new Date().toISOString();
+  const cursor = new Date(anchor);
+  const year = cursor.getFullYear();
+  const month = cursor.getMonth();
+  const first = new Date(year, month, 1).getDay();
+  const days = new Date(year, month + 1, 0).getDate();
+  const marked = new Set(meetings.map((item) => (item.startsAt ?? '').slice(0, 10)));
+  const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, index) => index + 1)];
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <T weight="bold">{i18n.t('calendar')}</T>
+        {selected ? <Button label={i18n.t('sittingsNow')} kind="ghost" onPress={() => onSelect(null)} /> : null}
+      </View>
+      <T color={colors.muted} size={13}>{cursor.toLocaleDateString(i18n.locale === 'ar' ? 'ar' : i18n.locale, { month: 'long', year: 'numeric' })}</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+        {cells.map((day, index) => {
+          if (!day) return <View key={`e-${index}`} style={{ width: `${100 / 7}%`, height: 36 }} />;
+          const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const active = selected === key;
+          const has = marked.has(key);
+          return (
+            <Pressable key={key} onPress={() => onSelect(active ? null : key)} style={{ width: `${100 / 7}%`, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ minWidth: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? colors.green : 'transparent' }}>
+                <T size={13} weight={has ? 'bold' : 'regular'} color={active ? colors.ivory : has ? colors.green : colors.ink}>{day}</T>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Card>
   );
 }

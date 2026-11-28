@@ -7,7 +7,7 @@ import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, NewsItem, Sitting } from '../types';
-import { Badge, Button, Card, LiveMark, Loading, Named, NoticeCard, T, useAppNav, useContentFrame } from '../ui';
+import { Badge, Button, Card, LiveMark, Loading, Named, T, useAppNav, useContentFrame } from '../ui';
 
 export function HomeScreen() {
   const i18n = useI18n();
@@ -16,7 +16,6 @@ export function HomeScreen() {
   const [news, setNews] = useState<NewsItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [blocked, setBlocked] = useState<string | null>(null);
   const { frame } = useContentFrame();
 
   const load = useCallback(async () => {
@@ -90,13 +89,11 @@ export function HomeScreen() {
               <T style={{ marginTop: 8 }}>
                 {i18n.fill('presentOf', { present: sitting.present, base: sitting.quorumBase, required: sitting.quorumRequired })}
               </T>
-              <Button
-                label={i18n.t('openSitting')}
-                onPress={() => {
-                  if (reason) setBlocked(reason);
-                  else navigation.navigate('Live', { sessionId: sitting.id });
-                }}
-              />
+              {reason ? (
+                <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>
+              ) : (
+                <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
+              )}
               <Button label={i18n.t('sessionDocs')} kind="ghost" onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })} />
             </Card>
           );
@@ -125,7 +122,13 @@ export function HomeScreen() {
       <T color={colors.muted} size={14} style={{ marginBottom: 12 }}>
         {i18n.fill('membersCount', { count: home?.stats.members ?? 0 })} · {i18n.fill('statesCount', { count: home?.stats.states ?? 0 })}
       </T>
-      {blocked ? <NoticeCard title={i18n.t('hallBlocked')} body={blocked} closeLabel={i18n.t('understood')} onClose={() => setBlocked(null)} /> : null}
+      {i18n.biometricReady && !i18n.biometricOn ? (
+        <Card>
+          <T weight="bold">{i18n.t('enableBiometric')}</T>
+          <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{i18n.t('biometricHint')}</T>
+          <Button label={i18n.t('enableBiometric')} kind="gold" onPress={() => void i18n.enableBiometric()} />
+        </Card>
+      ) : null}
 
       {home?.next ? (
         <Pressable onPress={() => navigation.navigate('Meeting', { id: home.next!.id })}>

@@ -101,6 +101,8 @@ export type MeetingDetail = Meeting & {
   agenda: { id: string; versionNo: number; status: string; items: AgendaItem[] } | null;
   decisions: Decision[];
   votes: VoteSummary[];
+  myAttendance?: string | null;
+  myApology?: { status: string; reason: string | null; submittedAt: string } | null;
 };
 
 export type Waiting = {

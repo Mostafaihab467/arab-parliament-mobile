@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, apiBaseUrl } from '../api';
 import { useI18n } from '../session';
@@ -7,19 +8,14 @@ import { colors } from '../theme';
 import { Rise } from '../motion';
 import { Button, Card, Field, Screen, T } from '../ui';
 
-const DEMOS = [
-  { key: 'memberDemo' as const, identifier: 'AP4-AE-03' },
-  { key: 'presidentDemo' as const, identifier: 'saad.otaibi@demo.arabparliament.local' },
-  { key: 'secretariatDemo' as const, identifier: 'secretariat@demo.arabparliament.local' },
-  { key: 'operatorDemo' as const, identifier: 'operator@demo.arabparliament.local' },
-];
-
 export function LoginScreen() {
-  const { t, login } = useI18n();
+  const { t, login, unlock, biometricReady, biometricOn } = useI18n();
   const [identifier, setIdentifier] = useState('AP4-AE-03');
   const [password, setPassword] = useState('Parliament#2026');
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const askedFinger = useRef(false);
 
   async function submit() {
     setBusy(true);
@@ -35,6 +31,36 @@ export function LoginScreen() {
     }
   }
 
+  async function openWithBiometric() {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      const opened = await unlock();
+      if (opened === 'opened') return;
+      if (opened === 'cancelled') {
+        setNote(t('biometricCancelled'));
+        return;
+      }
+      if (!identifier || !password) {
+        setNote(t('biometricNeedsPassword'));
+        return;
+      }
+      await login(identifier, password);
+    } catch (caught) {
+      const message = caught instanceof ApiError ? caught.message : caught instanceof Error ? caught.message : t('retry');
+      setError(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!biometricOn || askedFinger.current) return;
+    askedFinger.current = true;
+    void openWithBiometric();
+  }, [biometricOn]);
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.greenDeep }}>
       <Screen>
@@ -44,36 +70,23 @@ export function LoginScreen() {
           <T color={colors.gold} style={{ marginTop: 4, textAlign: 'center' }}>القاهرة — شارع القصر العيني — مبنى رقم 110</T>
         </View>
         <Rise delay={80}>
-        <Card>
-          <T color={colors.muted} size={14}>{t('demoNote')}</T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-            {DEMOS.map((demo) => {
-              const selected = identifier === demo.identifier;
-              return (
-                <Pressable
-                  key={demo.identifier}
-                  onPress={() => setIdentifier(demo.identifier)}
-                  style={{
-                    borderRadius: 999,
-                    borderWidth: 1,
-                    borderColor: selected ? colors.green : colors.line,
-                    backgroundColor: selected ? colors.green : colors.ivory,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                  }}
-                >
-                  <T size={13} weight="semi" color={selected ? colors.ivory : colors.green}>{t(demo.key)}</T>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={{ height: 14 }} />
-          <Field label={t('identifier')} value={identifier} onChangeText={setIdentifier} />
-          <Field label={t('password')} value={password} onChangeText={setPassword} secure />
-          {__DEV__ ? <T color={colors.muted} size={12} style={{ marginBottom: 8 }}>{apiBaseUrl}</T> : null}
-          {error ? <T color={colors.danger} size={14}>{error}</T> : null}
-          <Button label={busy ? t('loading') : t('signIn')} onPress={() => void submit()} disabled={busy || !identifier || !password} />
-        </Card>
+          <Card>
+            <Field label={t('identifier')} value={identifier} onChangeText={setIdentifier} />
+            <Field label={t('password')} value={password} onChangeText={setPassword} secure />
+            {__DEV__ ? <T color={colors.muted} size={12} style={{ marginBottom: 8 }}>{apiBaseUrl}</T> : null}
+            {note ? <T color={colors.muted} size={14}>{note}</T> : null}
+            {error ? <T color={colors.danger} size={14}>{error}</T> : null}
+            <Button label={busy ? t('loading') : t('signIn')} onPress={() => void submit()} disabled={busy || !identifier || !password} />
+            {biometricReady ? (
+              <Button
+                label={t('unlockWithBiometric')}
+                kind="ghost"
+                onPress={() => void openWithBiometric()}
+                disabled={busy}
+                icon={<Ionicons name="finger-print" size={22} color={colors.green} />}
+              />
+            ) : null}
+          </Card>
         </Rise>
       </Screen>
     </SafeAreaView>

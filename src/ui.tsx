@@ -237,11 +237,13 @@ export function Button({
   onPress,
   kind = 'primary',
   disabled,
+  icon,
 }: {
   label: string;
   onPress: () => void;
   kind?: 'primary' | 'gold' | 'danger' | 'ghost';
   disabled?: boolean;
+  icon?: ReactNode;
 }) {
   const background = kind === 'gold' ? colors.gold : kind === 'danger' ? colors.danger : kind === 'ghost' ? 'transparent' : colors.green;
   const color = kind === 'ghost' ? colors.green : kind === 'gold' ? colors.greenDeep : colors.ivory;
@@ -249,8 +251,9 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.button, { backgroundColor: background, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, borderWidth: kind === 'ghost' ? 1 : 0, borderColor: colors.green }]}
+      style={({ pressed }) => [styles.button, { backgroundColor: background, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, borderWidth: kind === 'ghost' ? 1 : 0, borderColor: colors.green, flexDirection: 'row', gap: 8 }]}
     >
+      {icon}
       <T weight="semi" color={color}>{label}</T>
     </Pressable>
   );
