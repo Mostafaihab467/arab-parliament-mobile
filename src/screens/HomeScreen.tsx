@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -31,11 +31,22 @@ export function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 8000);
+    const timer = setInterval(() => void load(), 3000);
     return () => clearInterval(timer);
   }, [load]));
 
-  useLiveRefresh(i18n.token, () => { void load(); });
+  useLiveRefresh(i18n.token, (name) => {
+    if (
+      name === 'session.changed'
+      || name === 'attendance.updated'
+      || name === 'quorum.changed'
+      || name === 'vote.opened'
+      || name === 'vote.closed'
+      || name === 'hub.reconnected'
+      || name === 'app.active'
+      || name === 'notification.created'
+    ) void load();
+  });
 
   if (!home && !error) return <Loading />;
   if (!home && error) return <ScrollView contentContainerStyle={{ padding: 24 }}><T color={colors.danger}>{error}</T><Button label={i18n.t('retry')} onPress={() => void load()} /></ScrollView>;
@@ -86,13 +97,27 @@ export function HomeScreen() {
               <T weight="bold" size={20} style={{ marginTop: 8 }}>{i18n.text(sitting.title)}</T>
               <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(sitting.bodyName)}</T>
               <T color={colors.muted} size={14}>{i18n.text(sitting.venueName)}{sitting.venueCity ? ` · ${sitting.venueCity}` : ''}</T>
+              {(() => {
+                const starts = sitting.startsAt ?? sitting.scheduledStartsAt;
+                const ends = sitting.endsAt ?? sitting.scheduledEndsAt;
+                if (!starts || !ends || (sitting.state !== 'open' && sitting.state !== 'suspended')) return null;
+                return (
+                  <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#F3EFE6', borderWidth: 1, borderColor: colors.line }}>
+                    <T size={12} color={colors.muted}>{i18n.t('sessionSchedule')}</T>
+                    <T weight="semi" style={{ marginTop: 4 }}>{i18n.when(starts)} – {i18n.when(ends)}</T>
+                    <SessionCountdown endsAt={ends} fill={i18n.fill} n={i18n.n} prominent />
+                  </View>
+                );
+              })()}
               <T style={{ marginTop: 8 }}>
                 {i18n.fill('presentOf', { present: sitting.present, base: sitting.quorumBase, required: sitting.quorumRequired })}
               </T>
               {reason ? (
-                <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>
-              ) : (
+                <T color={sitting.state === 'closed' ? colors.danger : colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>
+              ) : sitting.state === 'open' ? (
                 <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
+              ) : (
+                <T color={colors.danger} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T>
               )}
               <Button label={i18n.t('sessionDocs')} kind="ghost" onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })} />
             </Card>
@@ -161,10 +186,12 @@ export function HomeScreen() {
 }
 
 function hallReason(sitting: Sitting, staff: boolean, label: ReturnType<typeof useI18n>['t']) {
+  if (sitting.state === 'closed') return label('closedSitting');
+  if (sitting.state !== 'open' && sitting.state !== 'suspended') return label('notStarted');
+  if (sitting.occupiedElsewhere) return label('leaveOtherHall');
   if (sitting.state === 'open' && (sitting.invited || staff)) return null;
   if (sitting.state === 'suspended') return label('sittingRaised');
   if (sitting.state === 'open') return label('notInvited');
-  if (sitting.state === 'closed') return label('closedSitting');
   return label('notStarted');
 }
 
@@ -173,6 +200,32 @@ function sittingOrder(item: { state: string; invited?: boolean }) {
   if (item.state === 'open') return 1;
   if (item.invited) return 2;
   return 3;
+}
+
+function SessionCountdown({ endsAt, fill, n, prominent = false }: { endsAt?: string | null; fill: ReturnType<typeof useI18n>['fill']; n: ReturnType<typeof useI18n>['n']; prominent?: boolean }) {
+  const [left, setLeft] = useState<number | null>(() => (endsAt ? new Date(endsAt).getTime() - Date.now() : null));
+  useEffect(() => {
+    if (!endsAt) return;
+    const timer = setInterval(() => setLeft(new Date(endsAt).getTime() - Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [endsAt]);
+  if (!endsAt || left === null) return null;
+  const time = n(formatDuration(Math.abs(left)));
+  const tone = left <= 0 ? colors.danger : left < 15 * 60_000 ? colors.gold : colors.ok;
+  return (
+    <T size={prominent ? 26 : 13} weight={prominent ? 'bold' : 'regular'} color={tone} style={{ marginTop: prominent ? 8 : 4, fontVariant: ['tabular-nums'] }}>
+      {left <= 0 ? fill('timeOver', { time }) : fill('timeRemaining', { time })}
+    </T>
+  );
+}
+
+function formatDuration(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 function waitingLabel(kind: string, label: ReturnType<typeof useI18n>['t']) {

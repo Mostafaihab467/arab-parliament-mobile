@@ -124,11 +124,16 @@ export type Sitting = {
   bodyName: I18nText;
   venueName: I18nText;
   venueCity: string | null;
+  scheduledStartsAt?: string | null;
+  scheduledEndsAt?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
   present: number;
   quorumBase: number;
   quorumRequired: number;
   hasQuorum: boolean;
   invited?: boolean;
+  occupiedElsewhere?: boolean;
 };
 
 export type HomePayload = {
@@ -242,6 +247,10 @@ export type LiveSession = {
   state: string;
   sittingNo: number;
   openedAt: string | null;
+  scheduledStartsAt?: string | null;
+  scheduledEndsAt?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
   quorumBase: number;
   quorumRequired: number;
   present: number;
@@ -298,6 +307,7 @@ export type FloorState = {
     fullName: I18nText;
     photoUrl?: string | null;
     iso2: string | null;
+    mine?: boolean;
   }[];
 };
 

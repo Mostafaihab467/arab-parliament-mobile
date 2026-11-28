@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, StatusBar, Text, useWindowDimensions, View } from 'react-native';
 import { useLiveRefresh } from './src/live';
+import { syncLiveRoute } from './src/liveNavigation';
 import { markAlertsClosed, markAlertsOpen, navigationRef, registerPush, useNotificationOpen } from './src/push';
 import { apiBaseUrl } from './src/api';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -82,8 +83,11 @@ function Tabs() {
 }
 
 function InboxLink() {
-  const { token } = useI18n();
-  useLiveRefresh(token, () => undefined);
+  const i18n = useI18n();
+  const member = Boolean(i18n.user?.membershipId) && !i18n.can('meetings.manage') && !i18n.can('attendance.manage');
+  useLiveRefresh(i18n.token, (name, payload) => {
+    if (name === 'session.changed') syncLiveRoute(payload, member);
+  });
   return null;
 }
 

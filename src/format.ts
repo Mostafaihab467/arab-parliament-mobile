@@ -20,16 +20,17 @@ export function fill(template: string, values: Record<string, string>): string {
 
 export function formatWhen(value: string | null | undefined, locale: Locale, indic: boolean): string {
   if (!value) return '';
-  const tag = locale === 'ar' ? 'ar-EG' : locale === 'fr' ? 'fr-FR' : 'en-GB';
+  const tag = locale === 'ar' ? 'ar-EG-u-nu-latn' : locale === 'fr' ? 'fr-FR' : 'en-GB';
+  const base: Intl.DateTimeFormatOptions = locale === 'ar' ? { numberingSystem: 'latn' } : {};
   let formatted: string;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const [year, month, day] = value.split('-').map(Number);
-    formatted = new Intl.DateTimeFormat(tag, { dateStyle: 'medium' }).format(new Date(year, month - 1, day));
+    formatted = new Intl.DateTimeFormat(tag, { ...base, dateStyle: 'medium' }).format(new Date(year, month - 1, day));
   } else {
     const date = new Date(value);
     formatted = Number.isNaN(date.getTime())
       ? value
-      : new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(date);
+      : new Intl.DateTimeFormat(tag, { ...base, dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(date);
   }
   return numerals(formatted, indic);
 }

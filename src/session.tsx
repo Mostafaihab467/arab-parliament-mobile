@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { api, apiBaseUrl, bindAuth, deviceUuid, raw } from './api';
+import { stopLiveHub, warmLiveHub } from './live';
 import { startSessionAlerts, stopSessionAlerts } from './push';
 import { blocksText, fill, formatWhen, numerals, pick } from './format';
 import { t, type CopyKey } from './i18n';
@@ -53,8 +54,13 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
     setBaseUrl(next.baseUrl);
     setToken(next.token);
     setTick((value) => value + 1);
-    if (next.token && next.refreshToken) void startSessionAlerts(next.baseUrl, next.token, next.refreshToken);
-    else void stopSessionAlerts();
+    if (next.token && next.refreshToken) {
+      void warmLiveHub(next.token);
+      void startSessionAlerts(next.baseUrl, next.token, next.refreshToken);
+    } else {
+      void stopLiveHub();
+      void stopSessionAlerts();
+    }
   }
 
   async function persistSession(saved: SavedSession) {
@@ -137,7 +143,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
       ready,
       user,
       locale,
-      indic: user?.arabicIndicNumerals ?? locale === 'ar',
+      indic: user?.arabicIndicNumerals ?? false,
       baseUrl,
       token,
       fontsReady,

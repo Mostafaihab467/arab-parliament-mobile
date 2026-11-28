@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Modal, NativeModules, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, mediaUrl, uploadSpeechAudio } from '../api';
+import { ApiError, api, mediaUrl, uploadSpeechAudio } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
-import type { BreakRequest, FloorState, LiveSession, Seat, SpeechTranscript, VoteSummary } from '../types';
+import type { BreakRequest, FloorState, LiveSession, Meeting, Seat, SpeechTranscript, VoteSummary } from '../types';
 import { Badge, Button, Card, Field, Flag, Loading, Named, NoticeCard, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
 
 const VOTE_YES_BG = '#1B7A4A';
@@ -37,6 +37,8 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const navigation = useAppNav();
   const sessionId = route.params.sessionId;
   const [session, setSession] = useState<LiveSession | null>(null);
+  const [meetingEndsAt, setMeetingEndsAt] = useState<string | null>(null);
+  const [meetingStartsAt, setMeetingStartsAt] = useState<string | null>(null);
   const [floor, setFloor] = useState<FloorState | null>(null);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [votes, setVotes] = useState<VoteSummary[]>([]);
@@ -54,12 +56,21 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const speaker = useRef('');
   const unsaved = useRef(new Map<string, CapturedSpeech & { arabic: string | null }>());
   const retried = useRef(new Set<string>());
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
   useHeader(i18n.t('chamber'));
+
+  const leaveHall = useCallback((message?: string) => {
+    setNotice(message ? { title: i18n.t('sessionEnded'), body: message } : { title: i18n.t('sessionEnded'), body: i18n.t('leftHallAuto') });
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Tabs' }] }));
+  }, [i18n, navigation]);
 
   const load = useCallback(async () => {
     try {
-      const [nextSession, nextFloor, nextSeats, nextVotes, nextSpeeches, nextBreaks] = await Promise.all([
-        api<LiveSession>(`/sessions/${sessionId}`),
+      const nextSession = await api<LiveSession>(`/sessions/${sessionId}`);
+      const [nextMeeting, nextFloor, nextSeats, nextVotes, nextSpeeches, nextBreaks] = await Promise.all([
+        api<Meeting>(`/meetings/${nextSession.meetingId}`).catch(() => null),
         api<FloorState>(`/sessions/${sessionId}/floor`),
         api<Seat[]>(`/sessions/${sessionId}/chamber`),
         api<VoteSummary[]>(`/sessions/${sessionId}/votes`),
@@ -67,6 +78,13 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         api<BreakRequest[]>(`/sessions/${sessionId}/breaks`).catch(() => null),
       ]);
       setSession(nextSession);
+      const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
+      if (!staff && nextSession.state !== 'open') {
+        leaveHall(nextSession.state === 'closed' ? i18n.t('closedSitting') : i18n.t('leftHallAuto'));
+        return;
+      }
+      setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? nextMeeting?.startsAt ?? null);
+      setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? nextMeeting?.endsAt ?? null);
       setFloor(nextFloor);
       setSeats(nextSeats);
       setVotes(nextVotes);
@@ -75,11 +93,29 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       setError(null);
       for (const pending of [...unsaved.current.values()]) void upload(pending);
     } catch (caught) {
+      if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+        leaveHall(caught.message || i18n.t('leftHallAuto'));
+        return;
+      }
       setError(caught instanceof Error ? caught.message : 'Error');
     }
-  }, [sessionId]);
+  }, [sessionId, i18n, leaveHall]);
 
-  useLiveRefresh(i18n.token, load);
+  useLiveRefresh(i18n.token, (name, payload) => {
+    if (name === 'hub.reconnected' || name === 'app.active') {
+      void load();
+      return;
+    }
+    if (name === 'session.changed') {
+      const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
+      const mine = payload?.liveSessionId === sessionIdRef.current;
+      if (!staff && mine && payload?.state === 'closed') {
+        leaveHall(i18n.t('leftHallAuto'));
+        return;
+      }
+    }
+    void load();
+  });
 
   async function upload(speech: CapturedSpeech & { arabic: string | null; engine?: string }) {
     unsaved.current.set(speech.turnId, speech);
@@ -295,12 +331,20 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const mustRegisterAttendance = isMember && !isPresent;
   const myActiveBreak = breaks.find((b) => b.mine && (b.status === 'requested' || b.status === 'approved')) ?? null;
   const staffBreaks = breaks.filter((b) => b.status === 'requested' || b.status === 'approved');
+  const myQueuedRequest = floor?.queue.find((q) => q.mine && q.status === 'queued') ?? null;
 
   return (
     <Screen>
       <Card gold>
         <T weight="bold" size={20}>{i18n.text(session.meetingTitle)}</T>
         <T color={colors.muted} size={14}>{i18n.fill('sittingNo', { count: session.sittingNo })}</T>
+        {meetingStartsAt && meetingEndsAt ? (
+          <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#F3EFE6', borderWidth: 1, borderColor: colors.line }}>
+            <T size={12} color={colors.muted}>{i18n.t('sessionSchedule')}</T>
+            <T weight="semi" style={{ marginTop: 4 }}>{i18n.when(meetingStartsAt)} – {i18n.when(meetingEndsAt)}</T>
+            <LiveSessionCountdown endsAt={meetingEndsAt} fill={i18n.fill} n={i18n.n} prominent />
+          </View>
+        ) : null}
         <T weight="semi" color={session.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 8 }}>
           {session.hasQuorum ? i18n.t('quorumMet') : i18n.t('quorumShort')}
         </T>
@@ -378,23 +422,32 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         {capture.error ? <T size={13} color={colors.danger} style={{ marginTop: 6 }}>{capture.error}</T> : null}
         {speechNotice ? <T size={14} color={colors.ok} style={{ marginTop: 8 }}>{speechNotice}</T> : null}
         {i18n.can('speaking.request') ? (
-          <>
-            {mustRegisterAttendance ? (
-              <T size={13} color={colors.danger} style={{ marginTop: 8 }}>{i18n.t('attendanceRequiredForSpeech')}</T>
-            ) : null}
+          myQueuedRequest ? (
             <Button
-              label={i18n.t('requestFloor')}
-              kind="gold"
+              label={i18n.t('cancelFloorRequest')}
+              kind="danger"
               disabled={busy}
-              onPress={() => {
-                if (mustRegisterAttendance) {
-                  setNotice({ title: i18n.t('requestFloor'), body: i18n.t('attendanceRequiredForSpeech') });
-                  return;
-                }
-                void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' });
-              }}
+              onPress={() => void act(`/speaking-requests/${myQueuedRequest.id}/withdraw`)}
             />
-          </>
+          ) : !floor?.floor?.mine ? (
+            <>
+              {mustRegisterAttendance ? (
+                <T size={13} color={colors.danger} style={{ marginTop: 8 }}>{i18n.t('attendanceRequiredForSpeech')}</T>
+              ) : null}
+              <Button
+                label={i18n.t('requestFloor')}
+                kind="gold"
+                disabled={busy}
+                onPress={() => {
+                  if (mustRegisterAttendance) {
+                    setNotice({ title: i18n.t('requestFloor'), body: i18n.t('attendanceRequiredForSpeech') });
+                    return;
+                  }
+                  void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' });
+                }}
+              />
+            </>
+          ) : null
         ) : null}
       </Card>
 
@@ -460,10 +513,11 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         <Card key={item.id}>
           <Named name={`${i18n.n(item.rank)}. ${i18n.text(item.fullName)}`} photo={item.photoUrl} iso2={item.iso2} weight="semi" />
           <T color={colors.muted} size={13}>{item.iso2} · {item.status}</T>
-          {canManageFloor && item.status === 'queued' ? (
+          {item.status === 'queued' && (canManageFloor || item.mine) ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {!floor.floor ? <Button label={i18n.t('grantFloor')} disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} /> : null}
-              <Button label={i18n.t('declineFloor')} kind="danger" disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/decline`)} />
+              {canManageFloor && !floor.floor ? <Button label={i18n.t('grantFloor')} disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} /> : null}
+              {canManageFloor ? <Button label={i18n.t('declineFloor')} kind="danger" disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/decline`)} /> : null}
+              {item.mine ? <Button label={i18n.t('cancelFloorRequest')} kind="ghost" disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/withdraw`)} /> : null}
             </View>
           ) : null}
         </Card>
@@ -608,6 +662,32 @@ function Legend({ color, label }: { color: string; label: string }) {
       <T size={12} color={colors.muted}>{label}</T>
     </View>
   );
+}
+
+function LiveSessionCountdown({ endsAt, fill, n, prominent = false }: { endsAt?: string | null; fill: ReturnType<typeof useI18n>['fill']; n: ReturnType<typeof useI18n>['n']; prominent?: boolean }) {
+  const [left, setLeft] = useState<number | null>(() => (endsAt ? new Date(endsAt).getTime() - Date.now() : null));
+  useEffect(() => {
+    if (!endsAt) return;
+    const timer = setInterval(() => setLeft(new Date(endsAt).getTime() - Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [endsAt]);
+  if (!endsAt || left === null) return null;
+  const time = n(formatSessionDuration(Math.abs(left)));
+  const tone = left <= 0 ? colors.danger : left < 15 * 60_000 ? colors.gold : colors.ok;
+  return (
+    <T size={prominent ? 26 : 13} weight={prominent ? 'bold' : 'regular'} color={tone} style={{ marginTop: prominent ? 8 : 4, fontVariant: ['tabular-nums'] }}>
+      {left <= 0 ? fill('timeOver', { time }) : fill('timeRemaining', { time })}
+    </T>
+  );
+}
+
+function formatSessionDuration(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 function formatClockMs(ms: number) {

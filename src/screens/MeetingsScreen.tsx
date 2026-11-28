@@ -27,7 +27,11 @@ export function MeetingsScreen() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [load]));
   useLiveRefresh(i18n.token, () => { void load(); });
 
   if (!rows && !error) return <Loading />;
@@ -83,7 +87,11 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
     }
   }, [route.params.id]);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [load]));
   useLiveRefresh(i18n.token, () => { void load(); });
   if (!meeting && !error) return <Loading />;
   if (!meeting) return <Loading error={error} onRetry={() => void load()} />;
@@ -187,18 +195,21 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   const i18n = useI18n();
   const navigation = useAppNav();
   const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
-  const open = meeting.liveState === 'open' && meeting.liveSessionId && (meeting.invited || staff);
+  const open = meeting.liveState === 'open' && Boolean(meeting.liveSessionId) && (meeting.invited || staff);
+  if (meeting.liveState === 'closed' || meeting.liveState !== 'open') {
+    const reason = meeting.liveState === 'suspended'
+      ? i18n.t('sittingRaised')
+      : meeting.liveState === 'closed'
+        ? i18n.t('closedSitting')
+        : meeting.liveState === 'open'
+          ? i18n.t('notInvited')
+          : i18n.t('notStarted');
+    if (!open) return <T color={meeting.liveState === 'closed' ? colors.danger : colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>;
+  }
   if (open && meeting.liveSessionId) {
     return <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />;
   }
-  const reason = meeting.liveState === 'suspended'
-    ? i18n.t('sittingRaised')
-    : meeting.liveState === 'open'
-      ? i18n.t('notInvited')
-      : meeting.liveState === 'closed'
-        ? i18n.t('closedSitting')
-        : i18n.t('notStarted');
-  return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>;
+  return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('notStarted')}</T>;
 }
 
 function AttendanceCard({ meeting, onChanged }: { meeting: MeetingDetail; onChanged: () => void }) {
