@@ -43,14 +43,14 @@ export function SplashOverlay({ onDone }: { onDone: () => void }) {
   }, [onDone, ready]);
 
   const rise = enter.interpolate({ inputRange: [0, 1], outputRange: [22, 0] });
-  const logoIn = enter.interpolate({ inputRange: [0, 1], outputRange: [0.76, 1] });
+  const logoIn = enter.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
   const breathe = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
   const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.14] });
   const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0.12] });
 
   return (
     <View style={[styles.root, { width, height }]}>
-      <StatusBar translucent backgroundColor={colors.greenDeep} barStyle="light-content" />
+      <StatusBar barStyle="light-content" />
       <Animated.View
         style={[
           styles.ring,
@@ -63,7 +63,7 @@ export function SplashOverlay({ onDone }: { onDone: () => void }) {
           },
         ]}
       />
-      <Animated.View style={{ opacity: enter, transform: [{ scale: logoIn }] }}>
+      <Animated.View style={{ transform: [{ scale: logoIn }] }}>
         <Animated.View style={{ transform: [{ scale: breathe }] }}>
           <Image source={require('../assets/parliament-seal.png')} style={{ width: logoSize, height: logoSize }} resizeMode="contain" />
         </Animated.View>

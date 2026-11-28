@@ -40,7 +40,7 @@ export function MoreScreen() {
   return (
     <Screen>
       <Card gold>
-        <Named name={i18n.text(i18n.user?.fullName)} photo={i18n.user?.photoUrl} size={22} />
+        <Named name={i18n.text(i18n.user?.fullName)} photo={i18n.user?.photoUrl} iso2={i18n.user?.state?.iso2} size={22} />
         <T color={colors.muted}>{i18n.user?.memberNumber || i18n.user?.roles.join(' · ')}</T>
         {i18n.user?.demoAccount ? <T size={13} color={colors.gold} style={{ marginTop: 6 }}>{i18n.t('development')}</T> : null}
       </Card>
@@ -74,6 +74,7 @@ export function MoreScreen() {
       {decisions.map((item) => (
         <Card key={item.id}>
           <T weight="semi">{item.number} · {i18n.text(item.title)}</T>
+          {item.committeeText ? <T color={colors.muted} size={14}>نص اللجنة: {item.committeeText}</T> : null}
           <T color={colors.muted} size={14}>{i18n.text(item.bodyText)}</T>
           {(item.number ?? '').includes('DEMO') || i18n.text(item.title).includes('تجريب') ? <T size={12} color={colors.gold} style={{ marginTop: 4 }}>{i18n.t('sampleCopy')}</T> : null}
         </Card>

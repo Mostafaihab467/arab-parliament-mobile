@@ -65,6 +65,7 @@ export type Decision = {
   kind: string;
   title: I18nText;
   bodyText?: I18nText;
+  committeeText?: string | null;
   status: string;
   adoptedOn: string | null;
   bodyName?: I18nText;
@@ -258,14 +259,34 @@ export type SpeechTranscript = {
   sourceText: string;
   arabicText: string | null;
   translationEngine: string | null;
+  audioUrl?: string | null;
+  audioMime?: string | null;
+  audioSeconds?: number | null;
+  audioBytes?: number | null;
   startedAt: string;
   endedAt: string | null;
   savedAt: string;
   mine: boolean;
 };
 
+export type BreakRequest = {
+  id: string;
+  liveSessionId: string;
+  inviteeId: string;
+  membershipId: string | null;
+  fullName: I18nText;
+  photoUrl?: string | null;
+  iso2: string | null;
+  reason: string | null;
+  status: 'requested' | 'approved' | 'declined' | 'returned';
+  requestedAt: string;
+  decidedAt: string | null;
+  returnedAt: string | null;
+  mine: boolean;
+};
+
 export type FloorState = {
-  floor: { id: string; fullName: I18nText; photoUrl?: string | null; allottedSeconds: number; startedAt: string; mine?: boolean } | null;
+  floor: { id: string; fullName: I18nText; photoUrl?: string | null; iso2?: string | null; allottedSeconds: number; startedAt: string; mine?: boolean } | null;
   queue: {
     id: string;
     kind: string;
@@ -288,6 +309,8 @@ export type Seat = {
   present: boolean;
   speaking: boolean;
   requested: boolean;
+  onBreak?: boolean;
+  voteChoice?: string | null;
   mine: boolean;
 };
 

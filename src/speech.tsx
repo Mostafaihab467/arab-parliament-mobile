@@ -3,7 +3,6 @@ import { Image, Platform, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import TranslateText, { TranslateLanguage } from '@react-native-ml-kit/translate-text';
-import { prepareInterpreter } from './whisper';
 import * as Print from 'expo-print';
 import { colors } from './theme';
 import { T } from './ui';
@@ -153,8 +152,17 @@ async function ensureSpeechLanguages() {
   try {
     const supported = await ExpoSpeechRecognitionModule.getSupportedLocales({});
     const installed = new Set(supported.installedLocales ?? []);
+    const offered = new Set(supported.locales ?? []);
     for (const locale of spoken) {
-      if (!installed.has(locale)) await ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({ locale });
+      if (installed.has(locale) || (offered.size > 0 && !offered.has(locale))) continue;
+      try {
+        await ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({ locale });
+      } catch (caught) {
+        const message = caught instanceof Error ? caught.message : String(caught);
+        // 12 = this recognizer has no offline pack for the locale. Online recognition still works.
+        if (message.includes('12') || message.includes('language-not-supported')) continue;
+        if (__DEV__) console.error('[speech-locales]', locale, caught);
+      }
     }
   } catch (caught) {
     if (__DEV__) console.error('[speech-locales]', caught);
@@ -178,25 +186,35 @@ export function useSpeechCapture() {
     setOriginal('');
     setError(null);
     setListeningTurn(turnId);
-    setPreparing(true);
-    void prepareInterpreter()
-      .catch((caught) => { if (__DEV__) console.error('[whisper-model]', caught); })
-      .finally(() => { if (run.current === current) setPreparing(false); });
     void ensureSpeechLanguages();
     let queued = false;
-    const translateFinals = () => {
+    const showArabic = () => {
+      const text = current.latest.trim();
+      if (!text || current.stopped) return;
+      const language = languageOf(current.detected, text);
+      if (language === 'ar') {
+        setPreview(text);
+        setOriginal('');
+        return;
+      }
       if (queued) return;
       queued = true;
       setTimeout(() => {
         queued = false;
-        const text = current.finals.trim();
-        if (!text || current.stopped) return;
-        void toArabic(text, languageOf(current.detected, text)).then((arabic) => {
+        const next = current.latest.trim();
+        if (!next || current.stopped) return;
+        const lang = languageOf(current.detected, next);
+        if (lang === 'ar') {
+          setPreview(next);
+          setOriginal('');
+          return;
+        }
+        void toArabic(next, lang).then((arabic) => {
           if (run.current !== current || !arabic) return;
           setPreview(arabic);
-          if (arabic !== text) setOriginal(text);
+          if (arabic !== next) setOriginal(next);
         });
-      }, 600);
+      }, 200);
     };
     current.subscriptions = [
       ExpoSpeechRecognitionModule.addListener('result', (event) => {
@@ -205,8 +223,8 @@ export function useSpeechCapture() {
         if (event.isFinal) current.finals = `${current.finals} ${text}`.trim();
         current.latest = event.isFinal ? current.finals : `${current.finals} ${text}`.trim();
         if (run.current === current) {
-          setPreview((shown) => shown && event.isFinal ? shown : current.latest);
-          if (event.isFinal) translateFinals();
+          setPreview(current.latest);
+          showArabic();
         }
       }),
       ExpoSpeechRecognitionModule.addListener('audioend', (event) => {
@@ -258,7 +276,7 @@ export function useSpeechCapture() {
     // Android delivers the last final result between stop() and the end event.
     // stop() runs now; callers that do not await this promise are not blocked by the wait.
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 2500);
+      const timer = setTimeout(resolve, 900);
       current.onEnd = () => {
         clearTimeout(timer);
         resolve();

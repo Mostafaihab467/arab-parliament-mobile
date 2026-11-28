@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, StatusBar, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StatusBar, Text, useWindowDimensions, View } from 'react-native';
 import { useLiveRefresh } from './src/live';
 import { markAlertsClosed, markAlertsOpen, navigationRef, registerPush, useNotificationOpen } from './src/push';
 import { apiBaseUrl } from './src/api';
@@ -42,10 +42,12 @@ const navigationTheme = {
 function Tabs() {
   const { t, fontsReady } = useI18n();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const tablet = Math.min(window.width, window.height) >= 600;
   const top = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
   const label = (key: 'home' | 'meetings' | 'members' | 'documents' | 'more') => ({
     tabBarLabel: t(key),
-    tabBarLabelStyle: { fontFamily: fontsReady ? 'Cairo_600SemiBold' : undefined, fontSize: 11 },
+    tabBarLabelStyle: { fontFamily: fontsReady ? 'Cairo_600SemiBold' : undefined, fontSize: tablet ? 13 : 11 },
   });
   return (
     <Tab.Navigator
@@ -57,7 +59,15 @@ function Tabs() {
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.line },
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopColor: colors.line,
+          height: (tablet ? 64 : 56) + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 6),
+          paddingTop: 6,
+          paddingHorizontal: tablet ? 28 : 0,
+        },
+        tabBarItemStyle: tablet ? { paddingVertical: 4 } : undefined,
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
       }}

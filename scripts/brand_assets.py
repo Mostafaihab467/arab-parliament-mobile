@@ -4,8 +4,9 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = Path(r"C:\Proj\Arabic_Parllamant\Demo\parliament\parliament\public\images\parliament-logo.png")
+SOURCE = ROOT / "assets" / "parliament-logo-hd.png"
 NAVY = (0, 45, 91, 255)
+SPLASH_NAVY = (0, 26, 54, 255)
 RES = ROOT / "android" / "app" / "src" / "main" / "res"
 
 DENSITIES = {
@@ -93,10 +94,11 @@ def main() -> None:
         save_webp(Image.new("RGBA", (round(108 * scale), round(108 * scale)), NAVY), folder / "ic_launcher_background.webp")
         save_webp(compose(round(108 * scale), 0.62, None), folder / "ic_launcher_foreground.webp")
         save_webp(monochrome(round(108 * scale)), folder / "ic_launcher_monochrome.webp")
-        emblem = sharp_seal(round(200 * scale))
+        # Android 12+ shows only the center of this icon. Keep the whole seal inside that circle.
+        splash_canvas = compose(round(288 * scale), 0.46, SPLASH_NAVY)
         splash = RES / f"drawable-{name}" / "splashscreen_logo.png"
         splash.parent.mkdir(parents=True, exist_ok=True)
-        emblem.save(splash, "PNG")
+        splash_canvas.save(splash, "PNG")
 
 
 if __name__ == "__main__":

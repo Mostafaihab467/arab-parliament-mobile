@@ -17,6 +17,8 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 
 import com.mostafaihab20199.arabparliament.alerts.AlertPackage
 import com.mostafaihab20199.arabparliament.alerts.AlertService
+import com.mostafaihab20199.arabparliament.audio.SpeechAudioPackage
+import com.mostafaihab20199.arabparliament.pdf.PdfPackage
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
 
@@ -29,6 +31,8 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(AlertPackage())
+          add(PdfPackage())
+          add(SpeechAudioPackage())
         }
     )
   }

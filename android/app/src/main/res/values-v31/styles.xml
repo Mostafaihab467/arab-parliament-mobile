@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <!-- Android 12+ ignores windowBackground and shows an empty icon unless these are set. -->
+  <style name="Theme.App.SplashScreen" parent="AppTheme">
+    <item name="android:windowSplashScreenBackground">@color/splashscreen_background</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/splashscreen_logo</item>
+    <item name="android:windowSplashScreenIconBackgroundColor">@color/splashscreen_background</item>
+  </style>
+</resources>

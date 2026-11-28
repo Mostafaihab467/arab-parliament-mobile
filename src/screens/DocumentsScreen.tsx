@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
-import { api, openPdf } from '../api';
+import { api, downloadPdfToCache, savePdfToDownloads } from '../api';
+import { PdfViewer } from '../pdf';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { DocumentDetail, DocumentRow } from '../types';
-import { Badge, Button, Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
+import { Badge, Button, Card, Loading, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
 
 export function DocumentsScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  const { frame, tablet, width } = useContentFrame();
+  const columns = tablet && width >= 900 ? 2 : 1;
 
   const load = useCallback(async () => {
     try {
@@ -28,19 +33,43 @@ export function DocumentsScreen() {
 
   return (
     <FlatList
+      key={columns}
       style={{ flex: 1, backgroundColor: colors.ivory }}
-      contentContainerStyle={{ padding: 16 }}
+      contentContainerStyle={[{ padding: 16 }, frame]}
+      columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
+      numColumns={columns}
       data={rows}
       keyExtractor={(item) => item.id}
+      ListHeaderComponent={downloadNote ? <T color={colors.ok} size={13} style={{ marginBottom: 8 }}>{downloadNote}</T> : undefined}
       ListEmptyComponent={<T color={colors.muted}>{i18n.t('empty')}</T>}
       renderItem={({ item }) => (
-        <Pressable onPress={() => navigation.navigate('Document', { id: item.id })}>
+        <View style={{ flex: 1 }}>
           <Card>
-            <Badge label={i18n.text(item.classificationName) || String(item.level)} />
-            <T weight="bold" style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
-            <T color={colors.muted} size={14}>{item.referenceNo} · {item.kind}</T>
+            <Pressable onPress={() => navigation.navigate('Document', { id: item.id })}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Badge label={i18n.text(item.classificationName) || String(item.level)} />
+                {item.hasFile ? <Badge label="PDF" tone="green" /> : null}
+              </View>
+              <T weight="bold" style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
+              <T color={colors.muted} size={14}>{item.referenceNo} · {item.kind}</T>
+            </Pressable>
+            {item.hasFile ? (
+              <Button
+                label={downloadingId === item.id ? i18n.t('downloading') : i18n.t('downloadPdf')}
+                kind="ghost"
+                disabled={downloadingId === item.id}
+                onPress={() => {
+                  setDownloadingId(item.id);
+                  setDownloadNote(null);
+                  void savePdfToDownloads(`/documents/${item.id}/file`, item.referenceNo || i18n.text(item.title) || item.id)
+                    .then((saved) => setDownloadNote(i18n.fill('savedToDownloads', { name: saved })))
+                    .catch((caught: unknown) => setDownloadNote(caught instanceof Error ? caught.message : i18n.t('retry')))
+                    .finally(() => setDownloadingId(null));
+                }}
+              />
+            ) : null}
           </Card>
-        </Pressable>
+        </View>
       )}
     />
   );
@@ -50,12 +79,43 @@ export function DocumentScreen({ route }: { route: { params: { id: string } } })
   const i18n = useI18n();
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pdfUri, setPdfUri] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloaded, setDownloaded] = useState<string | null>(null);
   useHeader(i18n.t('documents'));
 
   useEffect(() => {
-    void api<DocumentDetail>(`/documents/${route.params.id}`).then(setDocument).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
+    setDocument(null);
+    setPdfUri(null);
+    setFileError(null);
+    setDownloaded(null);
+    void api<DocumentDetail>(`/documents/${route.params.id}`)
+      .then(setDocument)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
   }, [route.params.id]);
+
+  useEffect(() => {
+    if (!document?.hasFile) return;
+    let alive = true;
+    setPdfLoading(true);
+    setFileError(null);
+    const fileName = document.referenceNo || document.id;
+    void downloadPdfToCache(`/documents/${document.id}/file`, fileName)
+      .then((result) => {
+        if (alive) setPdfUri(result.uri);
+      })
+      .catch((caught: unknown) => {
+        if (alive) setFileError(caught instanceof Error ? caught.message : 'Error');
+      })
+      .finally(() => {
+        if (alive) setPdfLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [document?.hasFile, document?.id, document?.referenceNo]);
 
   useEffect(() => {
     if (!document?.watermark) return;
@@ -65,39 +125,76 @@ export function DocumentScreen({ route }: { route: { params: { id: string } } })
 
   if (!document && !error) return <Loading />;
   if (!document) return <Loading error={error} />;
+
   const name = i18n.text(i18n.user?.fullName);
   const mark = [name, i18n.user?.memberNumber].filter(Boolean).join(' · ');
+  const fileLabel = document.referenceNo || i18n.text(document.title) || document.id;
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    setFileError(null);
+    setDownloaded(null);
+    try {
+      const savedName = await savePdfToDownloads(`/documents/${document.id}/file`, fileLabel, pdfUri);
+      setDownloaded(i18n.fill('savedToDownloads', { name: savedName }));
+    } catch (caught) {
+      setFileError(caught instanceof Error ? caught.message : i18n.t('retry'));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <Screen>
       <Card>
-        <Badge label={document.version?.mimeType?.includes('pdf') ? 'PDF' : i18n.text(document.classificationName)} />
+        <Badge label={document.version?.mimeType?.includes('pdf') || document.hasFile ? 'PDF' : i18n.text(document.classificationName)} />
         <T weight="bold" size={22} style={{ marginTop: 8 }}>{i18n.text(document.title)}</T>
         <T color={colors.muted} size={14}>{document.referenceNo} · {i18n.when(document.createdAt)}</T>
         {document.watermark ? <T size={13} color={colors.danger} style={{ marginTop: 8 }}>{i18n.t('watermarkNote')}</T> : null}
         {document.hasFile ? (
           <Button
-            label={i18n.t('openFile')}
-            onPress={() => {
-              setFileError(null);
-              void openPdf(`/documents/${document.id}/file`, document.referenceNo || document.id).catch((caught: unknown) => {
-                setFileError(caught instanceof Error ? caught.message : i18n.t('retry'));
-              });
-            }}
+            label={downloading ? i18n.t('downloading') : i18n.t('downloadPdf')}
+            disabled={downloading}
+            onPress={() => void handleDownload()}
           />
         ) : null}
-        {fileError ? <T color={colors.danger} size={13}>{fileError}</T> : null}
+        {downloaded ? <T color={colors.ok} size={13} style={{ marginTop: 8 }}>{downloaded}</T> : null}
+        {fileError ? <T color={colors.danger} size={13} style={{ marginTop: 8 }}>{fileError}</T> : null}
       </Card>
-      <View>
+
+      {document.hasFile ? (
         <Card>
-          <T style={{ lineHeight: 28 }}>{document.version?.text || i18n.t('noDocumentText')}</T>
+          {pdfLoading && !pdfUri ? (
+            <View style={{ alignItems: 'center', paddingVertical: 28, gap: 10 }}>
+              <ActivityIndicator color={colors.green} />
+              <T size={13} color={colors.muted}>{i18n.t('loadingPdf')}</T>
+            </View>
+          ) : pdfUri ? (
+            <PdfViewer
+              uri={pdfUri}
+              title={i18n.text(document.title)}
+              watermark={document.watermark ? mark : null}
+              onDownload={() => void handleDownload()}
+              downloading={downloading}
+            />
+          ) : (
+            <T color={colors.muted}>{fileError || i18n.t('retry')}</T>
+          )}
         </Card>
-        {document.watermark ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
-            <T color="rgba(15,61,50,0.18)" weight="bold" size={22} style={{ transform: [{ rotate: '-24deg' }] }}>{mark}</T>
-          </View>
-        ) : null}
-      </View>
+      ) : null}
+
+      {!document.hasFile || document.version?.text ? (
+        <View>
+          <Card>
+            <T style={{ lineHeight: 28 }}>{document.version?.text || i18n.t('noDocumentText')}</T>
+          </Card>
+          {document.watermark && !document.hasFile ? (
+            <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+              <T color="rgba(15,61,50,0.18)" weight="bold" size={22} style={{ transform: [{ rotate: '-24deg' }] }}>{mark}</T>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </Screen>
   );
 }

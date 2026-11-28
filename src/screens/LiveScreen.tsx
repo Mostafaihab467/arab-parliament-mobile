@@ -1,32 +1,55 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Modal, NativeModules, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../api';
+import { api, mediaUrl, uploadSpeechAudio } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
-import type { FloorState, LiveSession, Seat, SpeechTranscript, VoteSummary } from '../types';
-import { Badge, Button, Card, Loading, Named, Screen, T, useAppNav, useHeader, voteStateLabel } from '../ui';
+import type { BreakRequest, FloorState, LiveSession, Seat, SpeechTranscript, VoteSummary } from '../types';
+import { Badge, Button, Card, Field, Flag, Loading, Named, NoticeCard, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
+
+const VOTE_YES_BG = '#1B7A4A';
+const VOTE_NO_BG = '#C62828';
+const BREAK_BG = '#D97706';
+
+type SpeechAudioNative = {
+  compressToM4a: (uris: string[], outName: string) => Promise<{ uri: string; bytes: number; durationSeconds: number; mime: string }>;
+  play: (uriOrUrl: string, token: string | null) => Promise<{ durationMs: number }>;
+  pause: () => Promise<boolean>;
+  resume: () => Promise<boolean>;
+  stop: () => Promise<boolean>;
+  seekTo: (positionMs: number) => Promise<boolean>;
+  status: () => Promise<{ playing: boolean; positionMs: number; durationMs: number; uri: string | null }>;
+};
+
+const speechAudio: SpeechAudioNative | undefined = NativeModules.SpeechAudio;
 
 export function LiveScreen({ route }: { route: { params: { sessionId: string } } }) {
   const i18n = useI18n();
   const insets = useSafeAreaInsets();
+  const { tablet } = useContentFrame();
   const canManageFloor = i18n.can('speaking.manage') || i18n.can('meetings.manage');
+  const canManageBreaks = canManageFloor || i18n.can('attendance.manage');
   const navigation = useAppNav();
   const sessionId = route.params.sessionId;
   const [session, setSession] = useState<LiveSession | null>(null);
   const [floor, setFloor] = useState<FloorState | null>(null);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [votes, setVotes] = useState<VoteSummary[]>([]);
+  const [breaks, setBreaks] = useState<BreakRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Seat | null>(null);
   const [speeches, setSpeeches] = useState<SpeechTranscript[]>([]);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   const [talkOpen, setTalkOpen] = useState(false);
+  const [breakModalOpen, setBreakModalOpen] = useState(false);
+  const [breakReason, setBreakReason] = useState('');
   const capture = useSpeechCapture();
   const speaker = useRef('');
   const unsaved = useRef(new Map<string, CapturedSpeech & { arabic: string | null }>());
@@ -35,18 +58,20 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
 
   const load = useCallback(async () => {
     try {
-      const [nextSession, nextFloor, nextSeats, nextVotes, nextSpeeches] = await Promise.all([
+      const [nextSession, nextFloor, nextSeats, nextVotes, nextSpeeches, nextBreaks] = await Promise.all([
         api<LiveSession>(`/sessions/${sessionId}`),
         api<FloorState>(`/sessions/${sessionId}/floor`),
         api<Seat[]>(`/sessions/${sessionId}/chamber`),
         api<VoteSummary[]>(`/sessions/${sessionId}/votes`),
         api<SpeechTranscript[]>(`/sessions/${sessionId}/transcripts`).catch(() => null),
+        api<BreakRequest[]>(`/sessions/${sessionId}/breaks`).catch(() => null),
       ]);
       setSession(nextSession);
       setFloor(nextFloor);
       setSeats(nextSeats);
       setVotes(nextVotes);
       if (nextSpeeches) setSpeeches(nextSpeeches);
+      if (nextBreaks) setBreaks(nextBreaks);
       setError(null);
       for (const pending of [...unsaved.current.values()]) void upload(pending);
     } catch (caught) {
@@ -77,14 +102,36 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     }
   }
 
+  async function compressAndUploadAudio(turnId: string, audioUris: string[]): Promise<boolean> {
+    if (Platform.OS !== 'android' || !speechAudio || audioUris.length === 0) return false;
+    try {
+      const compressed = await speechAudio.compressToM4a(audioUris, `turn-${turnId}`);
+      const saved = await uploadSpeechAudio<SpeechTranscript>(turnId, compressed.uri, compressed.durationSeconds);
+      if (saved?.floorTurnId) {
+        setSpeeches((list) => [saved, ...list.filter((item) => item.floorTurnId !== saved.floorTurnId)]);
+      }
+      return true;
+    } catch (caught) {
+      if (__DEV__) console.error('[speech-audio-upload]', caught);
+      return false;
+    }
+  }
+
   async function persist(captured: CapturedSpeech | null) {
     if (!captured) return;
-    setSpeechNotice(i18n.t('speechInterpreting'));
-    const heard = captured.audioUris.length > 0 ? await transcribeOnDevice(captured.audioUris) : null;
-    let text = captured.text;
+    const audioTask = compressAndUploadAudio(captured.turnId, captured.audioUris);
+    const liveText = captured.text.trim();
+    let text = liveText;
     let language = captured.language;
     let arabic: string | null = null;
     let engine: string | undefined;
+    // The phone's speech recognizer already wrote the words while the member was talking.
+    // Whisper small on CPU is slower than the speech itself, so it runs only when that recognizer heard nothing.
+    let heard: { text: string; language: string }[] | null = null;
+    if (!liveText && captured.audioUris.length > 0) {
+      setSpeechNotice(i18n.t('speechInterpreting'));
+      heard = await transcribeOnDevice(captured.audioUris);
+    }
     if (heard && heard.length > 0) {
       text = heard.map((part) => part.text).join('\n');
       language = [...heard].sort((a, b) => b.text.length - a.text.length)[0].language;
@@ -105,15 +152,16 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       arabic = missing ? null : lines.join('\n');
       engine = heard.every((part) => part.language === 'ar') ? 'whisper' : arabic ? 'whisper+mlkit' : 'whisper';
     }
+    const audioSaved = await audioTask;
     if (!text.trim()) {
-      setSpeechNotice(i18n.t('speechEmpty'));
+      setSpeechNotice(audioSaved ? i18n.t('speechSaved') : i18n.t('speechEmpty'));
       return;
     }
     setSpeechNotice(i18n.t('speechSaving'));
     if (!arabic) arabic = await toArabic(text, language);
     if (!engine && arabic && language !== 'ar') engine = 'mlkit';
     const saved = await upload({ ...captured, text, language, arabic, engine });
-    setSpeechNotice(saved ? i18n.t('speechSaved') : i18n.t('speechRetry'));
+    setSpeechNotice(saved || audioSaved ? i18n.t('speechSaved') : i18n.t('speechRetry'));
     try {
       await writePrivatePdf({ arabic, original: text, language }, speaker.current);
     } catch (caught) {
@@ -198,6 +246,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   }, [floor, listening]);
   useEffect(() => () => {
     if (listeningRef.current) void saveSpeech.current(listeningRef.current);
+    void speechAudio?.stop().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -231,8 +280,21 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     }
   }
 
+  async function submitBreak() {
+    setBreakModalOpen(false);
+    const reason = breakReason.trim();
+    setBreakReason('');
+    await act(`/sessions/${sessionId}/breaks`, { reason: reason || null });
+  }
+
   if (!session && !error) return <Loading />;
   if (!session) return <Loading error={error} onRetry={() => void load()} />;
+
+  const isMember = Boolean(i18n.user?.membershipId);
+  const isPresent = session.myAttendance === 'in';
+  const mustRegisterAttendance = isMember && !isPresent;
+  const myActiveBreak = breaks.find((b) => b.mine && (b.status === 'requested' || b.status === 'approved')) ?? null;
+  const staffBreaks = breaks.filter((b) => b.status === 'requested' || b.status === 'approved');
 
   return (
     <Screen>
@@ -244,8 +306,42 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         </T>
         <T>{i18n.fill('presentOf', { present: session.present, base: session.quorumBase, required: session.quorumRequired })}</T>
         {session.rule && !session.rule.verified ? <T size={12} color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('quorumUnverified')}</T> : null}
-        {i18n.user?.membershipId && session.myAttendance !== 'in' ? (
+        {mustRegisterAttendance ? (
           <Button label={i18n.t('markAttendance')} onPress={() => void act(`/sessions/${sessionId}/attendance`, { direction: 'in' })} disabled={busy} />
+        ) : null}
+
+        {isMember && isPresent ? (
+          <View style={{ marginTop: 10 }}>
+            {myActiveBreak?.status === 'approved' ? (
+              <View style={{ backgroundColor: '#FEF3C7', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BREAK_BG }}>
+                <T weight="semi" color="#92400E">{i18n.t('breakApproved')}</T>
+                {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
+                <Button
+                  label={i18n.t('returnFromBreak')}
+                  onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)}
+                  disabled={busy}
+                />
+              </View>
+            ) : myActiveBreak?.status === 'requested' ? (
+              <View style={{ backgroundColor: colors.goldSoft, borderRadius: 12, padding: 12 }}>
+                <T weight="semi" color={colors.greenDeep}>{i18n.t('breakPending')}</T>
+                {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
+                <Button
+                  label={i18n.t('returnFromBreak')}
+                  kind="ghost"
+                  onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)}
+                  disabled={busy}
+                />
+              </View>
+            ) : (
+              <Button
+                label={i18n.t('requestBreak')}
+                kind="ghost"
+                onPress={() => setBreakModalOpen(true)}
+                disabled={busy}
+              />
+            )}
+          </View>
         ) : null}
       </Card>
 
@@ -255,7 +351,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         <T weight="bold">{i18n.t('floor')}</T>
         {floor?.floor ? (
           <>
-            <View style={{ marginTop: 8 }}><Named name={`${i18n.text(floor.floor.fullName)}${floor.floor.mine ? ` · ${i18n.t('you')}` : ''}`} photo={floor.floor.photoUrl} weight="semi" /></View>
+            <View style={{ marginTop: 8 }}><Named name={`${i18n.text(floor.floor.fullName)}${floor.floor.mine ? ` · ${i18n.t('you')}` : ''}`} photo={floor.floor.photoUrl} iso2={floor.floor.iso2} weight="semi" /></View>
             <SpeechClock
               startedAt={floor.floor.startedAt}
               allottedSeconds={floor.floor.allottedSeconds}
@@ -281,13 +377,34 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         ) : <T color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('nobodySpeaking')}</T>}
         {capture.error ? <T size={13} color={colors.danger} style={{ marginTop: 6 }}>{capture.error}</T> : null}
         {speechNotice ? <T size={14} color={colors.ok} style={{ marginTop: 8 }}>{speechNotice}</T> : null}
-        {i18n.can('speaking.request') ? <Button label={i18n.t('requestFloor')} kind="gold" disabled={busy} onPress={() => void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' })} /> : null}
+        {i18n.can('speaking.request') ? (
+          <>
+            {mustRegisterAttendance ? (
+              <T size={13} color={colors.danger} style={{ marginTop: 8 }}>{i18n.t('attendanceRequiredForSpeech')}</T>
+            ) : null}
+            <Button
+              label={i18n.t('requestFloor')}
+              kind="gold"
+              disabled={busy}
+              onPress={() => {
+                if (mustRegisterAttendance) {
+                  setNotice({ title: i18n.t('requestFloor'), body: i18n.t('attendanceRequiredForSpeech') });
+                  return;
+                }
+                void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' });
+              }}
+            />
+          </>
+        ) : null}
       </Card>
 
       {speeches[0] ? (
         <Pressable onPress={() => setTalkOpen(true)}>
           <Card gold>
-            <Named name={`${i18n.text(speeches[0].fullName)}${speeches[0].iso2 ? ` · ${speeches[0].iso2}` : ''}`} photo={speeches[0].photoUrl} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <Named name={i18n.text(speeches[0].fullName)} photo={speeches[0].photoUrl} iso2={speeches[0].iso2} />
+              {speeches[0].audioUrl ? <Badge label={i18n.t('speechAudio')} tone="green" /> : null}
+            </View>
             <T style={{ marginTop: 6, lineHeight: 24, writingDirection: 'rtl', textAlign: 'right' }}>
               {(speeches[0].arabicText || speeches[0].sourceText).replace(/\s+/g, ' ').trim().slice(0, 90)}
             </T>
@@ -297,7 +414,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       ) : null}
       <Modal visible={talkOpen} transparent animationType="fade" onRequestClose={() => setTalkOpen(false)}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,42,35,0.45)', justifyContent: 'flex-end' }} onPress={() => setTalkOpen(false)}>
-          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.ivory, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '80%', paddingTop: 16 }}>
+          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.ivory, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '82%', paddingTop: 16 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16 }}>
               <T weight="bold">{i18n.t('fullTalk')}</T>
               <Button label={i18n.t('close')} kind="ghost" onPress={() => setTalkOpen(false)} />
@@ -309,11 +426,39 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         </Pressable>
       </Modal>
 
+      {canManageBreaks && staffBreaks.length > 0 ? (
+        <>
+          <T weight="bold" style={{ marginBottom: 8 }}>{i18n.t('breakRequests')} ({staffBreaks.length})</T>
+          {staffBreaks.map((item) => (
+            <Card key={item.id}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <Named name={i18n.text(item.fullName)} photo={item.photoUrl} iso2={item.iso2} weight="semi" extra={item.iso2 ?? undefined} />
+                <Badge
+                  label={item.status === 'approved' ? i18n.t('onBreak') : i18n.t('breakPending')}
+                  tone={item.status === 'approved' ? 'gold' : 'muted'}
+                />
+              </View>
+              {item.reason ? <T size={14} color={colors.muted} style={{ marginTop: 6 }}>{item.reason}</T> : null}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                {item.status === 'requested' ? (
+                  <>
+                    <Button label={i18n.t('approveBreak')} disabled={busy} onPress={() => void act(`/breaks/${item.id}/approve`)} />
+                    <Button label={i18n.t('declineBreak')} kind="danger" disabled={busy} onPress={() => void act(`/breaks/${item.id}/decline`)} />
+                  </>
+                ) : (
+                  <Button label={i18n.t('markReturned')} kind="ghost" disabled={busy} onPress={() => void act(`/breaks/${item.id}/return`)} />
+                )}
+              </View>
+            </Card>
+          ))}
+        </>
+      ) : null}
+
       <T weight="bold" style={{ marginBottom: 8 }}>{i18n.t('queue')}</T>
       {floor && floor.queue.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('emptyQueue')}</T> : null}
       {floor?.queue.map((item) => (
         <Card key={item.id}>
-          <Named name={`${i18n.n(item.rank)}. ${i18n.text(item.fullName)}`} photo={item.photoUrl} weight="semi" />
+          <Named name={`${i18n.n(item.rank)}. ${i18n.text(item.fullName)}`} photo={item.photoUrl} iso2={item.iso2} weight="semi" />
           <T color={colors.muted} size={13}>{item.iso2} · {item.status}</T>
           {canManageFloor && item.status === 'queued' ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -335,29 +480,64 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
 
       <T weight="bold" style={{ marginBottom: 8 }}>{i18n.t('chamber')}</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
+        <Legend color={VOTE_YES_BG} label={i18n.t('voteYes')} />
+        <Legend color={VOTE_NO_BG} label={i18n.t('voteNo')} />
         <Legend color={colors.present} label={i18n.t('present')} />
         <Legend color={colors.absent} label={i18n.t('absent')} />
         <Legend color={colors.gold} label={i18n.t('speaking')} />
+        <Legend color={BREAK_BG} label={i18n.t('onBreak')} />
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', direction: 'ltr' }}>
         {seats.map((seat) => (
           <SeatDot key={seat.label} seat={seat} onPress={() => setSelected(seat)} />
         ))}
       </View>
+
       <Modal visible={selected !== null} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,42,35,0.45)', justifyContent: 'flex-end' }} onPress={() => setSelected(null)}>
-          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 22, paddingBottom: 22 + Math.max(insets.bottom, 12) }}>
-            <T size={12} color={colors.gold} weight="semi">{i18n.t('seatInfo')} · {selected?.label}</T>
-            <View style={{ marginTop: 6 }}><Named name={selected?.fullName ? i18n.text(selected.fullName) : i18n.t('seatEmpty')} photo={selected?.photoUrl} size={22} /></View>
-            {selected?.iso2 ? <T color={colors.muted}>{selected.iso2}{selected.mine ? ` · ${i18n.t('you')}` : ''}</T> : null}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 4, borderTopColor: colors.gold, padding: 22, paddingBottom: 22 + Math.max(insets.bottom, 12), width: '100%', maxWidth: tablet ? 640 : undefined, alignSelf: 'center' }}>
+            <T size={12} color={colors.gold} weight="semi" style={{ textAlign: 'right', writingDirection: 'rtl' }}>{i18n.t('seatInfo')} · {selected?.label}</T>
+            <View style={{ marginTop: 14, width: '100%' }}>
+              <Named
+                name={selected?.fullName ? i18n.text(selected.fullName) : i18n.t('seatEmpty')}
+                photo={selected?.photoUrl}
+                iso2={selected?.iso2}
+                size={20}
+                extra={[selected?.iso2, selected?.label, selected?.mine ? i18n.t('you') : ''].filter(Boolean).join(' · ')}
+              />
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
               <Badge label={selected?.present ? i18n.t('present') : i18n.t('absent')} tone={selected?.present ? 'green' : 'gold'} />
               {selected?.speaking ? <Badge label={i18n.t('speaking')} tone="green" /> : null}
+              {selected?.onBreak ? <Badge label={i18n.t('onBreak')} tone="gold" /> : null}
+              {selected?.voteChoice === 'yes' ? <Badge label={i18n.t('voteYes')} tone="green" /> : null}
+              {selected?.voteChoice === 'no' ? <Badge label={i18n.t('voteNo')} tone="danger" /> : null}
+              {selected?.voteChoice === 'abstain' ? <Badge label={i18n.t('voteAbstain')} tone="muted" /> : null}
             </View>
             <Button label={i18n.t('close')} kind="ghost" onPress={() => setSelected(null)} />
           </Pressable>
         </Pressable>
       </Modal>
+
+      <Modal visible={breakModalOpen} transparent animationType="fade" onRequestClose={() => setBreakModalOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,42,35,0.45)', justifyContent: 'center', padding: 20 }} onPress={() => setBreakModalOpen(false)}>
+          <Pressable onPress={(event) => event.stopPropagation()} style={{ backgroundColor: colors.card, borderRadius: 20, padding: 20 }}>
+            <T weight="bold" size={18} style={{ marginBottom: 12 }}>{i18n.t('requestBreak')}</T>
+            <Field label={i18n.t('breakReason')} value={breakReason} onChangeText={setBreakReason} autoCapitalize="sentences" />
+            <Button label={i18n.t('breakConfirm')} onPress={() => void submitBreak()} disabled={busy} />
+            <Button label={i18n.t('close')} kind="ghost" onPress={() => setBreakModalOpen(false)} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {notice ? (
+        <NoticeCard
+          title={notice.title}
+          body={notice.body}
+          closeLabel={i18n.t('close')}
+          onClose={() => setNotice(null)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -377,6 +557,25 @@ function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
     return () => pulse.stop();
   }, [scale, seat.speaking]);
 
+  const votedYes = seat.voteChoice === 'yes';
+  const votedNo = seat.voteChoice === 'no';
+  const backgroundColor = votedYes
+    ? VOTE_YES_BG
+    : votedNo
+      ? VOTE_NO_BG
+      : seat.speaking
+        ? colors.gold
+        : seat.onBreak
+          ? BREAK_BG
+          : seat.present
+            ? colors.present
+            : colors.absent;
+  const textColor = votedYes || votedNo || seat.onBreak
+    ? '#FFFFFF'
+    : seat.speaking
+      ? colors.greenDeep
+      : colors.ink;
+
   return (
     <View style={{ width: `${100 / 11}%`, padding: 2 }}>
       <Pressable
@@ -390,11 +589,12 @@ function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
           alignItems: 'center',
           justifyContent: 'center',
           transform: [{ scale }],
-          backgroundColor: seat.speaking ? colors.gold : seat.present ? colors.present : colors.absent,
+          backgroundColor,
           borderWidth: seat.mine ? 2 : 0,
-          borderColor: colors.green,
+          borderColor: colors.greenDeep,
         }}>
-          <T size={8} weight="semi" color={seat.speaking ? colors.greenDeep : colors.ink}>{seat.iso2 || seat.label}</T>
+          {seat.iso2 ? <Flag iso2={seat.iso2} height={11} /> : null}
+          <T size={8} weight="semi" color={textColor}>{seat.iso2 || seat.label}</T>
         </Animated.View>
       </Pressable>
     </View>
@@ -406,6 +606,110 @@ function Legend({ color, label }: { color: string; label: string }) {
     <View style={{ flexDirection: 'row', alignItems: 'center', marginEnd: 12, marginBottom: 6 }}>
       <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: color, marginEnd: 6 }} />
       <T size={12} color={colors.muted}>{label}</T>
+    </View>
+  );
+}
+
+function formatClockMs(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function SpeechAudioBar({ item }: { item: SpeechTranscript }) {
+  const i18n = useI18n();
+  const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [positionMs, setPositionMs] = useState(0);
+  const [durationMs, setDurationMs] = useState((item.audioSeconds ?? 0) * 1000);
+  const [err, setErr] = useState<string | null>(null);
+  const fullUrl = item.audioUrl ? mediaUrl(item.audioUrl) : null;
+
+  useEffect(() => {
+    if (!playing || !speechAudio || !fullUrl) return;
+    const timer = setInterval(() => {
+      void speechAudio.status().then((st) => {
+        if (st.uri !== fullUrl) {
+          setPlaying(false);
+          return;
+        }
+        setPlaying(st.playing);
+        setPositionMs(st.positionMs);
+        if (st.durationMs > 0) setDurationMs(st.durationMs);
+      }).catch(() => {});
+    }, 250);
+    return () => clearInterval(timer);
+  }, [playing, fullUrl]);
+
+  if (!fullUrl || Platform.OS !== 'android' || !speechAudio) return null;
+
+  async function toggle() {
+    if (!speechAudio || !fullUrl) return;
+    setErr(null);
+    try {
+      const st = await speechAudio.status();
+      if (st.uri === fullUrl && st.playing) {
+        await speechAudio.pause();
+        setPlaying(false);
+        return;
+      }
+      if (st.uri === fullUrl && !st.playing && st.durationMs > 0 && st.positionMs < st.durationMs - 200) {
+        await speechAudio.resume();
+        setPlaying(true);
+        return;
+      }
+      setLoading(true);
+      const started = await speechAudio.play(fullUrl, i18n.token);
+      if (started.durationMs > 0) setDurationMs(started.durationMs);
+      setPositionMs(0);
+      setPlaying(true);
+    } catch (caught) {
+      setErr(caught instanceof Error ? caught.message : 'تعذر تشغيل الصوت');
+      setPlaying(false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const ratio = durationMs > 0 ? Math.min(1, positionMs / durationMs) : 0;
+  const kb = item.audioBytes ? `${Math.max(1, Math.round(item.audioBytes / 1024))} ك.ب` : '';
+
+  return (
+    <View style={{
+      marginTop: 10,
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: colors.ivory,
+      borderWidth: 1,
+      borderColor: colors.line,
+    }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable
+          onPress={() => void toggle()}
+          disabled={loading}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 20,
+            backgroundColor: colors.green,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name={playing ? 'pause' : 'play'} size={20} color={colors.ivory} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <T size={12} weight="semi" color={colors.greenDeep}>{i18n.t('speechAudio')}</T>
+            <T size={11} color={colors.muted}>
+              {formatClockMs(positionMs)}{durationMs > 0 ? ` / ${formatClockMs(durationMs)}` : ''}{kb ? ` · ${kb}` : ''}
+            </T>
+          </View>
+          <View style={{ height: 5, borderRadius: 99, backgroundColor: colors.line, marginTop: 6, overflow: 'hidden' }}>
+            <View style={{ width: `${Math.round(ratio * 100)}%`, height: '100%', backgroundColor: colors.gold }} />
+          </View>
+        </View>
+      </View>
+      {err ? <T size={12} color={colors.danger} style={{ marginTop: 6 }}>{err}</T> : null}
     </View>
   );
 }
@@ -423,10 +727,11 @@ function SpeechCard({ item }: { item: SpeechTranscript }) {
     <Animated.View style={{ opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Named name={`${i18n.text(item.fullName)}${item.iso2 ? ` · ${item.iso2}` : ''}`} photo={item.photoUrl} weight="semi" />
+          <Named name={i18n.text(item.fullName)} photo={item.photoUrl} iso2={item.iso2} weight="semi" />
           <Badge label={languageLabel} tone={foreign ? 'gold' : 'green'} />
         </View>
         <T size={12} color={colors.muted}>{i18n.when(item.savedAt)}</T>
+        <SpeechAudioBar item={item} />
         {item.arabicText ? (
           <T size={16} style={{ marginTop: 10, lineHeight: 28, writingDirection: 'rtl', textAlign: 'right' }}>{item.arabicText}</T>
         ) : (

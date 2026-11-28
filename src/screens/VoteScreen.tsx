@@ -82,10 +82,11 @@ export function VoteScreen({ route }: { route: { params: { id: string } } }) {
           <T weight="semi">{confirming ? i18n.t('confirm') : i18n.t('choose')}</T>
           {!confirming ? vote.options.map((option) => {
             const active = choice === option.code;
+            const activeBg = option.code === 'yes' ? '#1B7A4A' : option.code === 'no' ? '#C62828' : colors.green;
             return (
               <Pressable key={option.code} onPress={() => { setChoice(option.code); setKey(uuid()); }} style={{ marginTop: 8 }}>
-                <View style={{ borderRadius: 12, borderWidth: 1, borderColor: active ? colors.green : colors.line, backgroundColor: active ? colors.green : colors.ivory, padding: 14 }}>
-                  <T weight="semi" color={active ? colors.ivory : colors.ink}>{i18n.text(option.label)}</T>
+                <View style={{ borderRadius: 12, borderWidth: 1, borderColor: active ? activeBg : colors.line, backgroundColor: active ? activeBg : colors.ivory, padding: 14 }}>
+                  <T weight="semi" color={active ? '#FFFFFF' : colors.ink}>{i18n.text(option.label)}</T>
                 </View>
               </Pressable>
             );

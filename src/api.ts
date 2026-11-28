@@ -1,5 +1,5 @@
-import { Platform } from 'react-native';
-import { File, Paths } from 'expo-file-system';
+import { NativeModules, Platform } from 'react-native';
+import { File, Paths, UploadType } from 'expo-file-system';
 import { apiBaseUrl } from './config';
 import { uuid } from './format';
 
@@ -82,8 +82,7 @@ export async function raw<T>(path: string, options: RequestOptions): Promise<T> 
     }
     if (!response.ok) {
       const message = data?.message || `HTTP ${response.status}`;
-      if (__DEV__) console.error('[api]', response.status, url, message);
-      throw new ApiError(response.status, __DEV__ ? `${message}\n${url}` : message);
+      throw new ApiError(response.status, message);
     }
     return data as T;
   } finally {
@@ -109,11 +108,16 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   }
 }
 
-export async function openPdf(path: string, name: string) {
-  const save = (token: string | null) => {
-    const safe = (name || 'document').replace(/[^\w\u0600-\u06FF.-]+/g, '_').slice(0, 60);
-    const file = new File(Paths.cache, safe.toLowerCase().endsWith('.pdf') ? safe : `${safe}.pdf`);
-    return File.downloadFileAsync(`${bridge.getBase()}${path}`, file, {
+function safePdfName(name: string) {
+  const safe = (name || 'document').replace(/[^\w\u0600-\u06FF.-]+/g, '_').slice(0, 60) || 'document';
+  return safe.toLowerCase().endsWith('.pdf') ? safe : `${safe}.pdf`;
+}
+
+export async function downloadPdfToCache(path: string, name: string): Promise<{ file: File; uri: string; fileName: string }> {
+  const fileName = safePdfName(name);
+  const fetchOnce = async (token: string | null) => {
+    const file = new File(Paths.cache, fileName);
+    const saved = await File.downloadFileAsync(`${bridge.getBase()}${path}`, file, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         'x-platform': Platform.OS,
@@ -121,15 +125,84 @@ export async function openPdf(path: string, name: string) {
       },
       idempotent: true,
     });
+    if (Platform.OS === 'android' && NativeModules.PdfViewer?.inspect) {
+      await NativeModules.PdfViewer.inspect(saved.uri);
+    }
+    return { file: saved, uri: saved.uri, fileName };
   };
   try {
-    const file = await save(bridge.getToken());
-    await file.preview();
+    return await fetchOnce(bridge.getToken());
   } catch (error) {
     const next = await bridge.refresh();
     if (!next) throw error;
-    const file = await save(next);
-    await file.preview();
+    return await fetchOnce(next);
+  }
+}
+
+export async function savePdfToDownloads(path: string, name: string, cachedUri?: string | null): Promise<string> {
+  const fileName = safePdfName(name);
+  if (Platform.OS === 'android' && NativeModules.PdfViewer?.saveToDownloads) {
+    const uri = cachedUri || (await downloadPdfToCache(path, fileName)).uri;
+    return await NativeModules.PdfViewer.saveToDownloads(uri, fileName);
+  }
+  const { file } = await downloadPdfToCache(path, fileName);
+  await file.preview();
+  return fileName;
+}
+
+export async function openPdf(path: string, name: string) {
+  const { file } = await downloadPdfToCache(path, name);
+  await file.preview();
+}
+
+export function mediaUrl(path: string): string {
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  return `${bridge.getBase().replace(/\/v1$/, '')}${path}`;
+}
+
+export async function uploadSpeechAudio<T = unknown>(
+  turnId: string,
+  fileUri: string,
+  durationSeconds?: number,
+): Promise<T> {
+  const send = async (token: string | null) => {
+    const file = new File(fileUri);
+    const parameters: Record<string, string> = {};
+    if (typeof durationSeconds === 'number' && durationSeconds > 0) {
+      parameters.durationSeconds = String(Math.round(durationSeconds));
+    }
+    const result = await file.upload(`${bridge.getBase()}/floor-turns/${turnId}/audio`, {
+      httpMethod: 'POST',
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: 'audio/mp4',
+      parameters,
+      headers: {
+        'x-platform': Platform.OS,
+        ...(bridge.getDevice() ? { 'x-device-id': bridge.getDevice() } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (result.status < 200 || result.status >= 300) {
+      let msg = `HTTP ${result.status}`;
+      try {
+        const parsed = JSON.parse(result.body) as { message?: string };
+        if (parsed?.message) msg = parsed.message;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(result.status, msg);
+    }
+    return (result.body ? JSON.parse(result.body) : null) as T;
+  };
+  try {
+    return await send(bridge.getToken());
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      const next = await bridge.refresh();
+      if (next) return await send(next);
+    }
+    throw error;
   }
 }
 

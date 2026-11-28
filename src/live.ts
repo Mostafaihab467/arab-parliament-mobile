@@ -12,7 +12,9 @@ const EVENTS = [
   'session.changed',
   'vote.opened',
   'vote.progress',
-  'vote.closed', 'transcript.saved',
+  'vote.closed',
+  'transcript.saved',
+  'break.updated',
 ];
 
 const EVENTS_WITH_NOTICE = [...EVENTS, 'notification.created'];

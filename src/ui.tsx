@@ -1,13 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Dimensions,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextStyle,
@@ -18,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { apiBaseUrl } from './api';
+import { flagSource } from './flags';
 import { useI18n, useSession } from './session';
 import { colors, face } from './theme';
 import type { RootStackParamList } from './types';
@@ -43,10 +47,81 @@ export function personPhoto(photo?: string | null) {
   return photo.startsWith('http') ? photo : `${apiBaseUrl.replace(/\/v1$/, '')}${photo}`;
 }
 
-export function Face({ name, photo, size = 40 }: { name: string; photo?: string | null; size?: number }) {
+export function Face({
+  name,
+  photo,
+  size = 40,
+  zoomable = true,
+}: {
+  name: string;
+  photo?: string | null;
+  size?: number;
+  zoomable?: boolean;
+}) {
+  const [zoomed, setZoomed] = useState(false);
   const uri = personPhoto(photo);
   if (uri) {
-    return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.line }} />;
+    const img = (
+      <Image
+        source={{ uri }}
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.line }}
+      />
+    );
+    if (!zoomable) return img;
+    const { width } = Dimensions.get('window');
+    const previewSize = Math.min(width - 48, 360);
+    return (
+      <>
+        <Pressable
+          onPress={(event) => {
+            event.stopPropagation();
+            setZoomed(true);
+          }}
+          hitSlop={6}
+        >
+          {img}
+        </Pressable>
+        <Modal visible={zoomed} transparent animationType="fade" onRequestClose={() => setZoomed(false)}>
+          <Pressable
+            onPress={() => setZoomed(false)}
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(8, 17, 30, 0.88)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24,
+            }}
+          >
+            <Pressable
+              onPress={(event) => event.stopPropagation()}
+              style={{
+                backgroundColor: colors.card,
+                borderRadius: 20,
+                padding: 14,
+                alignItems: 'center',
+                borderWidth: 1.5,
+                borderColor: colors.gold,
+                maxWidth: width - 32,
+              }}
+            >
+              <Image
+                source={{ uri }}
+                style={{ width: previewSize, height: previewSize, borderRadius: 14, backgroundColor: colors.line }}
+                resizeMode="cover"
+              />
+              {name ? (
+                <T weight="bold" size={18} style={{ marginTop: 12, textAlign: 'center' }}>
+                  {name}
+                </T>
+              ) : null}
+              <View style={{ width: '100%', marginTop: 8 }}>
+                <Button label="إغلاق" kind="ghost" onPress={() => setZoomed(false)} />
+              </View>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      </>
+    );
   }
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}>
@@ -55,9 +130,22 @@ export function Face({ name, photo, size = 40 }: { name: string; photo?: string 
   );
 }
 
+export function Flag({ iso2, height = 14 }: { iso2?: string | null; height?: number }) {
+  const source = flagSource(iso2);
+  if (!source) return null;
+  return (
+    <Image
+      source={source}
+      style={{ width: Math.round(height * 1.5), height, borderRadius: 2 }}
+      resizeMode="cover"
+    />
+  );
+}
+
 export function Named({
   name,
   photo,
+  iso2,
   weight = 'bold',
   size = 16,
   color = colors.ink,
@@ -65,16 +153,20 @@ export function Named({
 }: {
   name: string;
   photo?: string | null;
+  iso2?: string | null;
   weight?: 'regular' | 'semi' | 'bold';
   size?: number;
   color?: string;
   extra?: string;
 }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' }}>
       <Face name={name} photo={photo} size={Math.max(32, size + 16)} />
-      <View style={{ flex: 1 }}>
-        <T weight={weight} size={size} color={color}>{name}</T>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Flag iso2={iso2} height={Math.max(12, Math.round(size * 0.8))} />
+          <T weight={weight} size={size} color={color} style={{ flexShrink: 1 }}>{name}</T>
+        </View>
         {extra ? <T size={13} color={colors.muted}>{extra}</T> : null}
       </View>
     </View>
@@ -102,6 +194,18 @@ export function T({
   );
 }
 
+/** 10.1-inch tablets report a short side of about 800dp. Phones stay under 500. */
+export function useContentFrame() {
+  const window = useWindowDimensions();
+  const tablet = Math.min(window.width, window.height) >= 600;
+  return {
+    tablet,
+    width: window.width,
+    height: window.height,
+    frame: tablet ? { width: '100%' as const, maxWidth: 960, alignSelf: 'center' as const } : undefined,
+  };
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -110,12 +214,13 @@ export function Screen({
   scroll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { frame } = useContentFrame();
   const bottom = Math.max(24, insets.bottom + 16);
-  if (!scroll) return <View style={[styles.screen, { paddingBottom: insets.bottom }]}>{children}</View>;
+  if (!scroll) return <View style={[styles.screen, frame, { paddingBottom: insets.bottom }]}>{children}</View>;
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingBottom: bottom, paddingLeft: Math.max(16, insets.left + 16), paddingRight: Math.max(16, insets.right + 16) }]}
+      contentContainerStyle={[styles.content, frame, { paddingBottom: bottom, paddingLeft: Math.max(16, insets.left + 16), paddingRight: Math.max(16, insets.right + 16) }]}
       keyboardShouldPersistTaps="handled"
     >
       {children}
@@ -214,6 +319,20 @@ export function outcomeLabel(outcome: string | null | undefined, label: (key: 'o
   return outcome;
 }
 
+export function NoticeCard({ title, body, closeLabel, onClose }: { title: string; body: string; closeLabel: string; onClose: () => void }) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={styles.modalBack}>
+        <Pressable onPress={(event) => event.stopPropagation()} style={styles.modalCard}>
+          <T weight="bold" size={20}>{title}</T>
+          <T style={{ marginTop: 10, lineHeight: 26 }}>{body}</T>
+          <Button label={closeLabel} onPress={onClose} />
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 export function LiveMark({ label }: { label: string }) {
   const glow = useRef(new Animated.Value(0.35)).current;
   useEffect(() => {
@@ -261,4 +380,6 @@ const styles = StyleSheet.create({
   badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.ivory, gap: 12 },
   errorText: { textAlign: 'center' },
+  modalBack: { flex: 1, backgroundColor: 'rgba(20, 24, 28, 0.45)', justifyContent: 'center', padding: 24 },
+  modalCard: { backgroundColor: colors.card, borderRadius: 16, padding: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
 });

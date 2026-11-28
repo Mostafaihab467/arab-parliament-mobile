@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { api, openPdf } from '../api';
+import { api, savePdfToDownloads } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
-import { Badge, Button, Card, LiveMark, Loading, Screen, T, useAppNav, useHeader, voteStateLabel } from '../ui';
+import { Badge, Button, Card, LiveMark, Loading, NoticeCard, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
 
 export function MeetingsScreen() {
   const i18n = useI18n();
@@ -15,6 +15,7 @@ export function MeetingsScreen() {
   const [rows, setRows] = useState<Meeting[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { frame } = useContentFrame();
 
   const load = useCallback(async () => {
     try {
@@ -34,7 +35,7 @@ export function MeetingsScreen() {
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: colors.ivory }}
-      contentContainerStyle={{ padding: 16 }}
+      contentContainerStyle={[{ padding: 16 }, frame]}
       data={[...(rows ?? [])].sort((a, b) => sittingRank(a) - sittingRank(b))}
       keyExtractor={(item) => item.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
@@ -63,6 +64,8 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
   const navigation = useAppNav();
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   useHeader(i18n.t('meetings'));
 
   const load = useCallback(async () => {
@@ -97,15 +100,36 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
 
       <Rise delay={80}>
       <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('sharedDocs')}</T>
+      {downloadNote ? <T color={colors.ok} size={13} style={{ marginBottom: 8 }}>{downloadNote}</T> : null}
       {shared.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T> : shared.map((doc) => (
         <Card key={doc.id}>
           <Pressable onPress={() => navigation.navigate('Document', { id: doc.id })}>
-            <Badge label={doc.mimeType?.includes('pdf') ? 'PDF' : i18n.t('sharedDocs')} tone="gold" />
+            <Badge label={doc.mimeType?.includes('pdf') || doc.hasFile ? 'PDF' : i18n.t('sharedDocs')} tone="gold" />
             <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(doc.title)}</T>
             <T color={colors.muted} size={13}>{doc.referenceNo}</T>
-            <T color={colors.green} size={13} style={{ marginTop: 4 }}>{i18n.t('openShared')}</T>
           </Pressable>
-          {doc.hasFile ? <Button label={i18n.t('openFile')} kind="ghost" onPress={() => void openPdf(`/documents/${doc.id}/file`, doc.referenceNo || doc.id)} /> : null}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            <View style={{ flex: 1 }}>
+              <Button label={doc.hasFile ? i18n.t('viewPdf') : i18n.t('openShared')} onPress={() => navigation.navigate('Document', { id: doc.id })} />
+            </View>
+            {doc.hasFile ? (
+              <View style={{ flex: 1 }}>
+                <Button
+                  label={downloadingId === doc.id ? i18n.t('downloading') : i18n.t('downloadPdf')}
+                  kind="ghost"
+                  disabled={downloadingId === doc.id}
+                  onPress={() => {
+                    setDownloadingId(doc.id);
+                    setDownloadNote(null);
+                    void savePdfToDownloads(`/documents/${doc.id}/file`, doc.referenceNo || doc.id)
+                      .then((saved) => setDownloadNote(i18n.fill('savedToDownloads', { name: saved })))
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : i18n.t('retry')))
+                      .finally(() => setDownloadingId(null));
+                  }}
+                />
+              </View>
+            ) : null}
+          </View>
         </Card>
       ))}
       </Rise>
@@ -155,12 +179,26 @@ function sittingRank(item: { liveState: string | null; invited?: boolean }) {
 function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   const i18n = useI18n();
   const navigation = useAppNav();
+  const [blocked, setBlocked] = useState<string | null>(null);
   const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
-  if (meeting.liveState === 'open' && meeting.liveSessionId && (meeting.invited || staff)) {
-    return <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />;
-  }
-  if (meeting.liveState === 'suspended') return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('sittingRaised')}</T>;
-  if (meeting.liveState === 'open') return <T color={colors.danger} size={14} style={{ marginTop: 10 }}>{i18n.t('notInvited')}</T>;
-  if (meeting.liveState === 'closed') return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T>;
-  return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('notStarted')}</T>;
+  const open = meeting.liveState === 'open' && meeting.liveSessionId && (meeting.invited || staff);
+  const reason = meeting.liveState === 'suspended'
+    ? i18n.t('sittingRaised')
+    : meeting.liveState === 'open'
+      ? i18n.t('notInvited')
+      : meeting.liveState === 'closed'
+        ? i18n.t('closedSitting')
+        : i18n.t('notStarted');
+  return (
+    <>
+      <Button
+        label={i18n.t('openSitting')}
+        onPress={() => {
+          if (open && meeting.liveSessionId) navigation.navigate('Live', { sessionId: meeting.liveSessionId });
+          else setBlocked(reason);
+        }}
+      />
+      {blocked ? <NoticeCard title={i18n.t('hallBlocked')} body={blocked} closeLabel={i18n.t('understood')} onClose={() => setBlocked(null)} /> : null}
+    </>
+  );
 }
