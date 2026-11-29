@@ -20,6 +20,25 @@ export type User = {
   photoUrl?: string | null;
 };
 
+export type CirculatedProgramme = {
+  id: string;
+  versionNo: number;
+  annualSessionId: string;
+  sessionNumber: number;
+  sessionKind: string;
+  meetings: {
+    id: string;
+    title: I18nText;
+    status: string;
+    startsAt: string | null;
+    endsAt: string | null;
+    bodyCode: string;
+    bodyName: I18nText;
+    venueCity: string | null;
+    invited: boolean;
+  }[];
+};
+
 export type Meeting = {
   id: string;
   title: I18nText;

@@ -5,7 +5,7 @@ import { api, savePdfToDownloads } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { Meeting, MeetingDetail } from '../types';
+import type { CirculatedProgramme, Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
 import { Badge, Button, Card, Field, LiveMark, Loading, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
 
@@ -13,6 +13,7 @@ export function MeetingsScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
   const [rows, setRows] = useState<Meeting[] | null>(null);
+  const [programmes, setProgrammes] = useState<CirculatedProgramme[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [day, setDay] = useState<string | null>(null);
@@ -20,7 +21,12 @@ export function MeetingsScreen() {
 
   const load = useCallback(async () => {
     try {
-      setRows(await api<Meeting[]>('/meetings'));
+      const [meetings, circulated] = await Promise.all([
+        api<Meeting[]>('/meetings'),
+        api<CirculatedProgramme[]>('/programmes/circulated').catch(() => [] as CirculatedProgramme[]),
+      ]);
+      setRows(meetings);
+      setProgrammes(circulated);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
@@ -47,7 +53,28 @@ export function MeetingsScreen() {
       contentContainerStyle={[{ padding: 16 }, frame]}
       data={shown}
       keyExtractor={(item) => item.id}
-      ListHeaderComponent={<MeetingCalendar meetings={rows ?? []} selected={day} onSelect={setDay} />}
+      ListHeaderComponent={(
+        <>
+          {programmes.length > 0 ? (
+            <Card style={{ marginBottom: 12 }}>
+              <T weight="bold">{i18n.t('meetingsProgramme')}</T>
+              <T color={colors.muted} size={13} style={{ marginTop: 4 }}>{i18n.t('programmeCirculated')}</T>
+              {programmes.map((prog) => (
+                <View key={prog.id} style={{ marginTop: 10 }}>
+                  <T weight="semi" color={colors.gold}>{i18n.fill('programmeVersion', { no: i18n.n(prog.versionNo) })} · {i18n.t('meetings')} {i18n.n(prog.sessionNumber)}</T>
+                  {prog.meetings.map((m) => (
+                    <Pressable key={m.id} onPress={() => navigation.navigate('Meeting', { id: m.id })} style={{ marginTop: 6 }}>
+                      <T size={14}>{i18n.text(m.bodyName)} · {i18n.text(m.title)}</T>
+                      <T color={colors.muted} size={12}>{i18n.when(m.startsAt)}</T>
+                    </Pressable>
+                  ))}
+                </View>
+              ))}
+            </Card>
+          ) : null}
+          <MeetingCalendar meetings={rows ?? []} selected={day} onSelect={setDay} />
+        </>
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
       ListEmptyComponent={<T color={colors.muted}>{i18n.t('empty')}</T>}
       renderItem={({ item, index }) => (
