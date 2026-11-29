@@ -82,6 +82,8 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 let hasConnectedOnce = false;
 
+let lastHubErrorLog = 0;
+
 const listeners = new Set<Listener>();
 
 let appStateHooked = false;
@@ -248,7 +250,20 @@ async function ensureHub(token: string): Promise<void> {
 
     if (connection === hub) connection = null;
 
-    if (__DEV__) console.error('[live] hub start failed', error);
+    if (__DEV__) {
+      const now = Date.now();
+      const offline =
+        error instanceof Error
+        && (error.message.includes('ConnectException') || error.message.includes('Failed to connect'));
+      if (!offline || now - lastHubErrorLog > 15000) {
+        lastHubErrorLog = now;
+        console.warn(
+          '[live] hub unreachable — is the API running on',
+          hubUrl.replace(/\/live$/, ''),
+          offline ? '(retrying)' : error,
+        );
+      }
+    }
 
     scheduleReconnect(token);
 
