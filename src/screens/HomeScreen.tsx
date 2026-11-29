@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, NewsItem, Sitting } from '../types';
-import { Badge, Button, Card, LiveMark, Loading, Named, T, useAppNav, useContentFrame } from '../ui';
+import { Badge, Button, Card, EnterLiveCta, LivePulseBadge, Loading, SectionHeader, T, useAppNav, useContentFrame } from '../ui';
 
 export function HomeScreen() {
   const i18n = useI18n();
@@ -51,9 +50,7 @@ export function HomeScreen() {
   if (!home && !error) return <Loading />;
   if (!home && error) return <ScrollView contentContainerStyle={{ padding: 24 }}><T color={colors.danger}>{error}</T><Button label={i18n.t('retry')} onPress={() => void load()} /></ScrollView>;
 
-  const name = i18n.text(i18n.user?.fullName);
-  const honorific = i18n.text(i18n.user?.honorific);
-  const state = i18n.text(i18n.user?.state?.name);
+  const today = new Date().toLocaleDateString(i18n.locale === 'ar' ? 'ar' : i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const actions = (home?.waiting ?? []).filter((item) => item.kind !== 'attendance' && item.kind !== 'notifications');
   const ordered = [...(home?.sittings ?? [])].sort((a, b) => sittingOrder(a) - sittingOrder(b));
   const active = ordered.filter((sitting) => sitting.state === 'open' || sitting.state === 'suspended');
@@ -62,64 +59,47 @@ export function HomeScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.ivory }}
+      style={{ flex: 1, backgroundColor: colors.canvas }}
       contentContainerStyle={[{ padding: 16, paddingBottom: 32 }, frame]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
-        <View style={{ flex: 1 }}>
-          <T size={13} color={colors.gold} weight="semi">{i18n.t('greeting')}</T>
-          <Named name={name} photo={i18n.user?.photoUrl} iso2={i18n.user?.state?.iso2} size={24} />
-          <T color={colors.muted} style={{ marginTop: 4 }}>{[honorific, state, i18n.user?.memberNumber].filter(Boolean).join(' · ')}</T>
-        </View>
-        <Pressable
-          onPress={() => navigation.navigate('Notifications')}
-          accessibilityLabel={i18n.t('notifications')}
-          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Ionicons name="notifications-outline" size={24} color={colors.green} />
-          {(home?.unread ?? 0) > 0 ? (
-            <View style={{ position: 'absolute', top: -4, left: -4, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-              <T size={11} weight="bold" color={colors.ivory}>{i18n.n(home?.unread ?? 0)}</T>
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
+      <SectionHeader title={i18n.t('meetings')} trailing={<T size={12} color={colors.muted} weight="semi">{today}</T>} />
 
       {shown.length > 0 ? (
         shown.map((sitting) => {
           const reason = hallReason(sitting, i18n.can('meetings.manage') || i18n.can('attendance.manage'), i18n.t);
           return (
-            <Card gold={sitting.state === 'open'} key={sitting.id}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                {sitting.state === 'open' ? <LiveMark label={i18n.t('live')} /> : <Badge label={sitting.state === 'suspended' ? i18n.t('sittingSuspended') : sitting.state === 'closed' ? i18n.t('sittingClosed') : i18n.t('sittingPending')} tone="gold" />}
+            <Card live={sitting.state === 'open'} key={sitting.id}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+                {sitting.state === 'open' ? <LivePulseBadge label={i18n.t('liveNow')} /> : <Badge label={sitting.state === 'suspended' ? i18n.t('sittingSuspended') : sitting.state === 'closed' ? i18n.t('sittingClosed') : i18n.t('sittingPending')} tone="gold" />}
+                <T color={colors.muted} size={12} weight="semi" style={{ flexShrink: 1 }}>
+                  {i18n.text(sitting.venueName)}{sitting.venueCity ? ` · ${sitting.venueCity}` : ''}
+                </T>
               </View>
-              <T weight="bold" size={20} style={{ marginTop: 8 }}>{i18n.text(sitting.title)}</T>
-              <T color={colors.muted} style={{ marginTop: 4 }}>{i18n.text(sitting.bodyName)}</T>
-              <T color={colors.muted} size={14}>{i18n.text(sitting.venueName)}{sitting.venueCity ? ` · ${sitting.venueCity}` : ''}</T>
+              <T weight="bold" size={16} style={{ marginTop: 8 }}>{i18n.text(sitting.title)}</T>
               {(() => {
                 const starts = sitting.startsAt ?? sitting.scheduledStartsAt;
                 const ends = sitting.endsAt ?? sitting.scheduledEndsAt;
-                if (!starts || !ends || (sitting.state !== 'open' && sitting.state !== 'suspended')) return null;
-                return (
-                  <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#F3EFE6', borderWidth: 1, borderColor: colors.line }}>
-                    <T size={12} color={colors.muted}>{i18n.t('sessionSchedule')}</T>
-                    <T weight="semi" style={{ marginTop: 4 }}>{i18n.when(starts)} – {i18n.when(ends)}</T>
-                    <SessionCountdown endsAt={ends} fill={i18n.fill} n={i18n.n} prominent />
-                  </View>
-                );
+                const quorumLabel = sitting.present >= sitting.quorumRequired ? i18n.t('quorumMet') : i18n.t('quorumShort');
+                const meta = [
+                  starts && ends ? `${i18n.when(starts)} – ${i18n.when(ends)}` : null,
+                  `${quorumLabel} (${i18n.n(sitting.present)}/${i18n.n(sitting.quorumBase)})`,
+                ].filter(Boolean).join(' • ');
+                return <T color={colors.muted} size={12} style={{ marginTop: 6 }}>{meta}</T>;
               })()}
-              <T style={{ marginTop: 8 }}>
-                {i18n.fill('presentOf', { present: sitting.present, base: sitting.quorumBase, required: sitting.quorumRequired })}
-              </T>
+              {(() => {
+                const ends = sitting.endsAt ?? sitting.scheduledEndsAt;
+                if (!ends || sitting.state !== 'open') return null;
+                return <SessionCountdown endsAt={ends} fill={i18n.fill} n={i18n.n} prominent />;
+              })()}
               {reason ? (
                 <T color={sitting.state === 'closed' ? colors.danger : colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>
               ) : sitting.state === 'open' ? (
-                <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
+                <EnterLiveCta label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
               ) : (
                 <T color={colors.danger} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T>
               )}
-              <Button label={i18n.t('sessionDocs')} kind="ghost" onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })} />
+              <Button label={i18n.t('sessionDocs')} kind="ghost" noMargin onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })} />
             </Card>
           );
         })

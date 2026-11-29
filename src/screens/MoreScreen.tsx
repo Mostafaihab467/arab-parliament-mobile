@@ -61,6 +61,8 @@ export function MoreScreen() {
           onPress={() => void save({ arabicIndicNumerals: !i18n.indic })}
         />
       </Card>
+      <Button label={i18n.t('members')} kind="ghost" onPress={() => navigation.navigate('Members')} />
+      <Button label={i18n.t('documents')} kind="ghost" onPress={() => navigation.navigate('Documents')} />
       <Button label={i18n.t('notifications')} kind="ghost" onPress={() => navigation.navigate('Notifications')} />
       <T weight="bold" size={18} style={{ marginVertical: 8 }}>{i18n.t('questions')}</T>
       {instruments.length === 0 ? <T color={colors.muted}>{i18n.t('empty')}</T> : instruments.map((item) => (

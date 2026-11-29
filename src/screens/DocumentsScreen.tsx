@@ -34,7 +34,7 @@ export function DocumentsScreen() {
   return (
     <FlatList
       key={columns}
-      style={{ flex: 1, backgroundColor: colors.ivory }}
+      style={{ flex: 1, backgroundColor: colors.canvas }}
       contentContainerStyle={[{ padding: 16 }, frame]}
       columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
       numColumns={columns}

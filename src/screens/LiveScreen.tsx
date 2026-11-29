@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Modal, NativeModules, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { CommonActions, useFocusEffect } from '@react-navigation/native';
+import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, api, mediaUrl, uploadSpeechAudio } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
+import { speakingKindKey } from '../i18n';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
 import type { BreakRequest, FloorState, LiveSession, Meeting, Seat, SpeechTranscript, VoteSummary } from '../types';
-import { Badge, Button, Card, Field, Flag, Loading, Named, NoticeCard, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
+import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
 
 const VOTE_YES_BG = '#1B7A4A';
 const VOTE_NO_BG = '#C62828';
@@ -35,7 +36,13 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const canManageFloor = i18n.can('speaking.manage') || i18n.can('meetings.manage');
   const canManageBreaks = canManageFloor || i18n.can('attendance.manage');
   const navigation = useAppNav();
+  const stackNav = useNavigation();
   const sessionId = route.params.sessionId;
+  const headerBadge = i18n.text(i18n.user?.state?.name) || undefined;
+
+  useLayoutEffect(() => {
+    stackNav.setOptions({ headerShown: false });
+  }, [stackNav]);
   const [session, setSession] = useState<LiveSession | null>(null);
   const [meetingEndsAt, setMeetingEndsAt] = useState<string | null>(null);
   const [meetingStartsAt, setMeetingStartsAt] = useState<string | null>(null);
@@ -58,7 +65,6 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const retried = useRef(new Set<string>());
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
-  useHeader(i18n.t('chamber'));
 
   const leaveHall = useCallback((message?: string) => {
     setNotice(message ? { title: i18n.t('sessionEnded'), body: message } : { title: i18n.t('sessionEnded'), body: i18n.t('leftHallAuto') });
@@ -333,121 +339,177 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const staffBreaks = breaks.filter((b) => b.status === 'requested' || b.status === 'approved');
   const myQueuedRequest = floor?.queue.find((q) => q.mine && q.status === 'queued') ?? null;
 
+  const sessionStatusCard = (
+    <Card>
+      <SectionHeader title={i18n.text(session.meetingTitle)} trailing={<Badge label={i18n.fill('sittingNo', { count: session.sittingNo })} tone="muted" />} />
+      {meetingStartsAt && meetingEndsAt ? (
+        <InsetPanel>
+          <T size={12} color={colors.muted}>{i18n.t('sessionSchedule')}</T>
+          <T weight="semi" size={14} style={{ marginTop: 4 }}>{i18n.when(meetingStartsAt)} – {i18n.when(meetingEndsAt)}</T>
+          <LiveSessionCountdown endsAt={meetingEndsAt} fill={i18n.fill} n={i18n.n} prominent />
+        </InsetPanel>
+      ) : null}
+      <T weight="semi" color={session.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 8 }}>
+        {session.hasQuorum ? i18n.t('quorumMet') : i18n.t('quorumShort')}
+      </T>
+      <T size={14}>{i18n.fill('presentOf', { present: session.present, base: session.quorumBase, required: session.quorumRequired })}</T>
+      {session.rule && !session.rule.verified ? <T size={12} color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('quorumUnverified')}</T> : null}
+      {mustRegisterAttendance ? (
+        <Button label={i18n.t('markAttendance')} onPress={() => void act(`/sessions/${sessionId}/attendance`, { direction: 'in' })} disabled={busy} />
+      ) : null}
+      {isMember && isPresent ? (
+        <View style={{ marginTop: 10 }}>
+          {myActiveBreak?.status === 'approved' ? (
+            <View style={{ backgroundColor: '#FEF3C7', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BREAK_BG }}>
+              <T weight="semi" color="#92400E">{i18n.t('breakApproved')}</T>
+              {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
+              <Button label={i18n.t('returnFromBreak')} onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)} disabled={busy} />
+            </View>
+          ) : myActiveBreak?.status === 'requested' ? (
+            <View style={{ backgroundColor: colors.goldSoft, borderRadius: 12, padding: 12 }}>
+              <T weight="semi" color={colors.greenDeep}>{i18n.t('breakPending')}</T>
+              {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
+              <Button label={i18n.t('returnFromBreak')} kind="ghost" onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)} disabled={busy} />
+            </View>
+          ) : (
+            <Button label={i18n.t('requestBreak')} kind="ghost" onPress={() => setBreakModalOpen(true)} disabled={busy} />
+          )}
+        </View>
+      ) : null}
+    </Card>
+  );
+
   return (
     <Screen>
-      <Card gold>
-        <T weight="bold" size={20}>{i18n.text(session.meetingTitle)}</T>
-        <T color={colors.muted} size={14}>{i18n.fill('sittingNo', { count: session.sittingNo })}</T>
-        {meetingStartsAt && meetingEndsAt ? (
-          <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#F3EFE6', borderWidth: 1, borderColor: colors.line }}>
-            <T size={12} color={colors.muted}>{i18n.t('sessionSchedule')}</T>
-            <T weight="semi" style={{ marginTop: 4 }}>{i18n.when(meetingStartsAt)} – {i18n.when(meetingEndsAt)}</T>
-            <LiveSessionCountdown endsAt={meetingEndsAt} fill={i18n.fill} n={i18n.n} prominent />
-          </View>
-        ) : null}
-        <T weight="semi" color={session.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 8 }}>
-          {session.hasQuorum ? i18n.t('quorumMet') : i18n.t('quorumShort')}
-        </T>
-        <T>{i18n.fill('presentOf', { present: session.present, base: session.quorumBase, required: session.quorumRequired })}</T>
-        {session.rule && !session.rule.verified ? <T size={12} color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('quorumUnverified')}</T> : null}
-        {mustRegisterAttendance ? (
-          <Button label={i18n.t('markAttendance')} onPress={() => void act(`/sessions/${sessionId}/attendance`, { direction: 'in' })} disabled={busy} />
-        ) : null}
-
-        {isMember && isPresent ? (
-          <View style={{ marginTop: 10 }}>
-            {myActiveBreak?.status === 'approved' ? (
-              <View style={{ backgroundColor: '#FEF3C7', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BREAK_BG }}>
-                <T weight="semi" color="#92400E">{i18n.t('breakApproved')}</T>
-                {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
-                <Button
-                  label={i18n.t('returnFromBreak')}
-                  onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)}
-                  disabled={busy}
-                />
-              </View>
-            ) : myActiveBreak?.status === 'requested' ? (
-              <View style={{ backgroundColor: colors.goldSoft, borderRadius: 12, padding: 12 }}>
-                <T weight="semi" color={colors.greenDeep}>{i18n.t('breakPending')}</T>
-                {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
-                <Button
-                  label={i18n.t('returnFromBreak')}
-                  kind="ghost"
-                  onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)}
-                  disabled={busy}
-                />
-              </View>
-            ) : (
-              <Button
-                label={i18n.t('requestBreak')}
-                kind="ghost"
-                onPress={() => setBreakModalOpen(true)}
-                disabled={busy}
-              />
-            )}
-          </View>
-        ) : null}
-      </Card>
-
+      <MemberAppHeader
+        showBack
+        safeTop
+        bleed={false}
+        badge={headerBadge}
+      />
       {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
 
-      <Card>
-        <T weight="bold">{i18n.t('floor')}</T>
-        {floor?.floor ? (
-          <>
-            <View style={{ marginTop: 8 }}><Named name={`${i18n.text(floor.floor.fullName)}${floor.floor.mine ? ` · ${i18n.t('you')}` : ''}`} photo={floor.floor.photoUrl} iso2={floor.floor.iso2} weight="semi" /></View>
+      {floor?.floor ? (
+        <View
+          style={{
+            backgroundColor: colors.greenDeep,
+            borderRadius: 20,
+            padding: 16,
+            marginBottom: 12,
+            borderWidth: 1,
+            borderColor: colors.green,
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <SpeechClock
               startedAt={floor.floor.startedAt}
               allottedSeconds={floor.floor.allottedSeconds}
-              caption={floor.floor.mine ? i18n.t('yourTurn') : i18n.t('speaking')}
+              caption=""
+              compact
             />
-            {floor.floor.mine && listening === floor.floor.id ? (
-              <View style={{ marginTop: 10 }}>
-                <T size={13} color={colors.muted}>{i18n.t('speechListening')}</T>
-                <T size={13} color={colors.green}>يظهر كلامك هنا، وتراه الأمانة في اللحظة نفسها</T>
-                {capture.preparing ? <T size={12} color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('speechModel')}</T> : null}
-                <T size={18} style={{ marginTop: 6, lineHeight: 30, writingDirection: 'rtl', textAlign: 'right' }}>
-                  {capture.preview || '…'}
-                </T>
-                {capture.original && capture.original !== capture.preview ? <T size={12} color={colors.muted} style={{ marginTop: 4 }}>{capture.original}</T> : null}
+            <T size={11} weight="bold" color={colors.gold} style={{ flex: 1, textAlign: 'right' }}>{i18n.t('currentSpeaker')}</T>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+            <Face
+              name={i18n.text(floor.floor.fullName)}
+              photo={floor.floor.photoUrl}
+              size={48}
+              ring
+              zoomable={false}
+            />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T weight="bold" size={16} color={colors.ivory}>
+                {i18n.text(floor.floor.fullName)}{floor.floor.mine ? ` · ${i18n.t('you')}` : ''}
+              </T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                <Flag iso2={floor.floor.iso2} height={12} />
+                <T size={12} color={colors.goldSoft}>{floor.floor.iso2 ?? ''}{floor.floor.mine ? ` · ${i18n.t('yourTurn')}` : ` · ${i18n.t('speaking')}`}</T>
               </View>
-            ) : null}
-            {floor.floor.mine ? (
-              <Button label={i18n.t('endMyTurn')} kind="danger" disabled={busy} onPress={() => void endMyTurn(floor.floor!.id)} />
-            ) : canManageFloor ? (
-              <Button label={i18n.t('endTurn')} kind="danger" disabled={busy} onPress={() => void act(`/floor-turns/${floor.floor!.id}/end`)} />
-            ) : null}
-          </>
-        ) : <T color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('nobodySpeaking')}</T>}
-        {capture.error ? <T size={13} color={colors.danger} style={{ marginTop: 6 }}>{capture.error}</T> : null}
-        {speechNotice ? <T size={14} color={colors.ok} style={{ marginTop: 8 }}>{speechNotice}</T> : null}
-        {i18n.can('speaking.request') ? (
-          myQueuedRequest ? (
-            <Button
-              label={i18n.t('cancelFloorRequest')}
-              kind="danger"
-              disabled={busy}
-              onPress={() => void act(`/speaking-requests/${myQueuedRequest.id}/withdraw`)}
-            />
-          ) : !floor?.floor?.mine ? (
-            <>
-              {mustRegisterAttendance ? (
-                <T size={13} color={colors.danger} style={{ marginTop: 8 }}>{i18n.t('attendanceRequiredForSpeech')}</T>
+            </View>
+          </View>
+          {floor.floor.mine && listening === floor.floor.id ? (
+            <InsetPanel style={{ marginTop: 12, backgroundColor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.15)' }}>
+              <T size={13} color={colors.goldSoft}>{i18n.t('speechListening')}</T>
+              {capture.preparing ? <T size={12} color={colors.goldSoft} style={{ marginTop: 6 }}>{i18n.t('speechModel')}</T> : null}
+              <T size={17} color={colors.ivory} style={{ marginTop: 6, lineHeight: 28, writingDirection: 'rtl', textAlign: 'right' }}>
+                {capture.preview || '…'}
+              </T>
+              {capture.original && capture.original !== capture.preview ? (
+                <T size={12} color={colors.goldSoft} style={{ marginTop: 4 }}>{capture.original}</T>
               ) : null}
-              <Button
-                label={i18n.t('requestFloor')}
-                kind="gold"
-                disabled={busy}
-                onPress={() => {
-                  if (mustRegisterAttendance) {
-                    setNotice({ title: i18n.t('requestFloor'), body: i18n.t('attendanceRequiredForSpeech') });
-                    return;
-                  }
-                  void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' });
-                }}
-              />
-            </>
-          ) : null
+            </InsetPanel>
+          ) : null}
+          <ActionRow>
+            {floor.floor.mine ? (
+              <ActionCell>
+                <Button label={i18n.t('endMyTurn')} kind="danger" fill noMargin disabled={busy} onPress={() => void endMyTurn(floor.floor!.id)} />
+              </ActionCell>
+            ) : canManageFloor ? (
+              <ActionCell>
+                <Button label={i18n.t('endTurn')} kind="danger" fill noMargin disabled={busy} onPress={() => void act(`/floor-turns/${floor.floor!.id}/end`)} />
+              </ActionCell>
+            ) : null}
+          </ActionRow>
+        </View>
+      ) : (
+        <Card>
+          <T size={11} weight="bold" color={colors.muted}>{i18n.t('currentSpeaker')}</T>
+          <T color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('nobodySpeaking')}</T>
+        </Card>
+      )}
+
+      <Card>
+        <SectionHeader compact title={i18n.t('floorControls')} />
+        {capture.error ? <T size={13} color={colors.danger} style={{ marginBottom: 6 }}>{capture.error}</T> : null}
+        {speechNotice ? <T size={14} color={colors.ok} style={{ marginBottom: 6 }}>{speechNotice}</T> : null}
+        {myQueuedRequest ? (
+          <View style={{ marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: colors.goldSoft, borderWidth: 1, borderColor: colors.gold, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <View style={{ flex: 1, minWidth: 120 }}>
+              <T weight="bold" size={13}>{i18n.t('requestFloor')}</T>
+              <T size={12} color={colors.muted} style={{ marginTop: 2 }}>{i18n.fill('queueRank', { rank: i18n.n(myQueuedRequest.rank) })}</T>
+            </View>
+            <Pressable disabled={busy} onPress={() => void act(`/speaking-requests/${myQueuedRequest.id}/withdraw`)}>
+              <T size={13} weight="bold" color={colors.danger}>{i18n.t('cancelFloorRequest')}</T>
+            </Pressable>
+          </View>
+        ) : null}
+        {i18n.can('speaking.request') && !floor?.floor?.mine ? (
+          <>
+            {mustRegisterAttendance ? (
+              <T size={13} color={colors.danger} style={{ marginBottom: 8 }}>{i18n.t('attendanceRequiredForSpeech')}</T>
+            ) : null}
+            <ActionRow tight>
+              <ActionCell>
+                <IconTile
+                  label={i18n.t('requestFloor')}
+                  icon="floorMicrophone"
+                  disabled={busy}
+                  onPress={() => {
+                    if (mustRegisterAttendance) {
+                      setNotice({ title: i18n.t('requestFloor'), body: i18n.t('attendanceRequiredForSpeech') });
+                      return;
+                    }
+                    void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'speech' });
+                  }}
+                />
+              </ActionCell>
+              <ActionCell>
+                <IconTile
+                  label={i18n.t('pointOfOrder')}
+                  icon="floorScales"
+                  kind="gold"
+                  disabled={busy}
+                  onPress={() => {
+                    if (mustRegisterAttendance) {
+                      setNotice({ title: i18n.t('pointOfOrder'), body: i18n.t('attendanceRequiredForSpeech') });
+                      return;
+                    }
+                    void act(`/sessions/${sessionId}/speaking-requests`, { kind: 'point_of_order' });
+                  }}
+                />
+              </ActionCell>
+            </ActionRow>
+          </>
         ) : null}
       </Card>
 
@@ -507,32 +569,80 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         </>
       ) : null}
 
-      <T weight="bold" style={{ marginBottom: 8 }}>{i18n.t('queue')}</T>
-      {floor && floor.queue.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('emptyQueue')}</T> : null}
-      {floor?.queue.map((item) => (
-        <Card key={item.id}>
-          <Named name={`${i18n.n(item.rank)}. ${i18n.text(item.fullName)}`} photo={item.photoUrl} iso2={item.iso2} weight="semi" />
-          <T color={colors.muted} size={13}>{item.iso2} · {item.status}</T>
-          {item.status === 'queued' && (canManageFloor || item.mine) ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {canManageFloor && !floor.floor ? <Button label={i18n.t('grantFloor')} disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} /> : null}
-              {canManageFloor ? <Button label={i18n.t('declineFloor')} kind="danger" disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/decline`)} /> : null}
-              {item.mine ? <Button label={i18n.t('cancelFloorRequest')} kind="ghost" disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/withdraw`)} /> : null}
+      <Card>
+        <SectionHeader
+          compact
+          title={i18n.t('wordQueue')}
+          trailing={floor?.queue.length ? <Badge label={i18n.n(floor.queue.length)} tone="muted" /> : undefined}
+        />
+        {floor && floor.queue.length === 0 ? <T color={colors.muted} size={13}>{i18n.t('emptyQueue')}</T> : null}
+        {floor?.queue.map((item) => (
+          <InsetPanel
+            key={item.id}
+            style={{
+              marginTop: 6,
+              paddingVertical: 10,
+              ...(item.mine ? { backgroundColor: '#E7EEF6', borderColor: colors.green } : {}),
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.greenDeep, alignItems: 'center', justifyContent: 'center' }}>
+                <T size={11} weight="bold" color={colors.ivory}>{i18n.n(item.rank)}</T>
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Named
+                  name={i18n.text(item.fullName)}
+                  photo={item.photoUrl}
+                  iso2={item.iso2}
+                  weight="bold"
+                  size={14}
+                  extra={item.iso2 ?? undefined}
+                />
+              </View>
+              <Badge label={i18n.t(speakingKindKey(item.kind))} tone={item.kind === 'point_of_order' ? 'gold' : 'muted'} />
             </View>
-          ) : null}
-        </Card>
-      ))}
+            {item.status === 'queued' && (canManageFloor || item.mine) ? (
+              <ActionRow>
+                {canManageFloor && !floor.floor ? (
+                  <ActionCell>
+                    <Button label={i18n.t('grantFloor')} fill noMargin disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} />
+                  </ActionCell>
+                ) : null}
+                {canManageFloor ? (
+                  <ActionCell>
+                    <Button label={i18n.t('declineFloor')} kind="danger" fill noMargin disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/decline`)} />
+                  </ActionCell>
+                ) : null}
+                {item.mine ? (
+                  <ActionCell>
+                    <Button label={i18n.t('cancelFloorRequest')} kind="ghost" fill noMargin disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/withdraw`)} />
+                  </ActionCell>
+                ) : null}
+              </ActionRow>
+            ) : null}
+          </InsetPanel>
+        ))}
+      </Card>
+
+      {sessionStatusCard}
 
       {votes.map((vote) => (
-        <Pressable key={vote.id} onPress={() => navigation.navigate('Vote', { id: vote.id })}>
+        <Pressable
+          key={vote.id}
+          onPress={() => navigation.navigate('Tabs', { screen: 'Vote', params: { voteId: vote.id } })}
+        >
           <Card>
-            <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : 'gold'} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {vote.state === 'open' ? <ProtoIcon name="navBallot" size={22} /> : null}
+              <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : 'gold'} />
+            </View>
             <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(vote.question)}</T>
           </Card>
         </Pressable>
       ))}
 
-      <T weight="bold" style={{ marginBottom: 8 }}>{i18n.t('chamber')}</T>
+      <Card>
+        <SectionHeader compact title={i18n.t('chamber')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
         <Legend color={VOTE_YES_BG} label={i18n.t('voteYes')} />
         <Legend color={VOTE_NO_BG} label={i18n.t('voteNo')} />
@@ -546,6 +656,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
           <SeatDot key={seat.label} seat={seat} onPress={() => setSelected(seat)} />
         ))}
       </View>
+      </Card>
 
       <Modal visible={selected !== null} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,42,35,0.45)', justifyContent: 'flex-end' }} onPress={() => setSelected(null)}>

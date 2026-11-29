@@ -99,6 +99,8 @@ export type VoteSummary = {
   purpose: string;
   liveResults: boolean;
   liveSessionId: string | null;
+  yesCount?: number;
+  noCount?: number;
 };
 
 export type Vote = VoteSummary & {
@@ -379,19 +381,20 @@ export type Notice = {
 
 export type RootStackParamList = {
   Login: undefined;
-  Tabs: undefined;
+  Tabs: { screen?: keyof TabParamList; params?: TabParamList[keyof TabParamList] } | undefined;
   Meeting: { id: string };
   Live: { sessionId: string };
   Vote: { id: string };
+  Settings: undefined;
+  Members: undefined;
+  Documents: undefined;
   Member: { id: string };
   Document: { id: string };
   Notifications: undefined;
 };
 
 export type TabParamList = {
+  Vote: { voteId?: string } | undefined;
   Home: undefined;
   Meetings: undefined;
-  Members: undefined;
-  Documents: undefined;
-  More: undefined;
 };

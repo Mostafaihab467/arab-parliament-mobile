@@ -18,10 +18,13 @@ export function SpeechClock({
   startedAt,
   allottedSeconds,
   caption,
+  compact,
 }: {
   startedAt: string;
   allottedSeconds: number;
   caption: string;
+  /** Small mono badge for the current-speaker header (prototype-style). */
+  compact?: boolean;
 }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -31,14 +34,32 @@ export function SpeechClock({
 
   const total = Math.max(1, allottedSeconds);
   const left = remainingSeconds(startedAt, allottedSeconds, now);
+  const minutes = Math.floor(left / 60);
+  const seconds = left % 60;
+  const clock = `${minutes}:${String(seconds).padStart(2, '0')}`;
+
+  if (compact) {
+    return (
+      <View
+        style={{
+          paddingHorizontal: 8,
+          paddingVertical: 4,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: colors.gold,
+          backgroundColor: 'rgba(0,0,0,0.25)',
+        }}
+      >
+        <T weight="bold" size={14} color={colors.goldSoft}>{clock}</T>
+      </View>
+    );
+  }
+
   const size = 228;
   const stroke = 12;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const progress = left / total;
-  const minutes = Math.floor(left / 60);
-  const seconds = left % 60;
-  const clock = `${minutes}:${String(seconds).padStart(2, '0')}`;
 
   return (
     <View style={{ alignItems: 'center', marginTop: 12 }}>

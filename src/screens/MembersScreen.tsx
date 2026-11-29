@@ -53,7 +53,7 @@ export function MembersScreen() {
   }, [segment, bodies, bureau]);
 
   return (
-    <View style={[{ flex: 1, backgroundColor: colors.ivory }, frame]}>
+    <View style={[{ flex: 1, backgroundColor: colors.canvas }, frame]}>
       <View style={{ flexDirection: 'row', padding: 16, paddingBottom: 8, gap: 8 }}>
         {(['roster', 'committees', 'bureau'] as const).map((item) => (
           <Pressable key={item} onPress={() => setSegment(item)} style={{ flex: 1, borderRadius: 12, paddingVertical: 10, backgroundColor: segment === item ? colors.green : colors.card, borderWidth: 1, borderColor: colors.line, alignItems: 'center' }}>

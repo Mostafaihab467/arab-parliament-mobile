@@ -2,9 +2,8 @@ import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
-import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, StatusBar, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, useWindowDimensions, View } from 'react-native';
 import { useLiveRefresh } from './src/live';
 import { syncLiveRoute } from './src/liveNavigation';
 import { markAlertsClosed, markAlertsOpen, navigationRef, registerPush, useNotificationOpen } from './src/push';
@@ -20,7 +19,12 @@ import { MemberScreen, MembersScreen } from './src/screens/MembersScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { VoteScreen } from './src/screens/VoteScreen';
+import { VoteTabScreen } from './src/screens/VoteTabScreen';
 import { SplashOverlay } from './src/splash';
+import { MainTabBar } from './src/MainTabBar';
+import { TabShell } from './src/TabShell';
+import { OpenVoteProvider, useOpenVote } from './src/openVote';
+import { TabBitmapIcon, VoteTabIcon } from './src/ui';
 import { colors } from './src/theme';
 import type { RootStackParamList, TabParamList } from './src/types';
 
@@ -31,7 +35,7 @@ const navigationTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: colors.ivory,
+    background: colors.canvas,
     card: colors.green,
     primary: colors.gold,
     text: colors.ivory,
@@ -45,41 +49,54 @@ function Tabs() {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const tablet = Math.min(window.width, window.height) >= 600;
-  const top = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
-  const label = (key: 'home' | 'meetings' | 'members' | 'documents' | 'more') => ({
+  const barH = tablet ? 64 : 56;
+  const { openVoteId } = useOpenVote();
+  const label = (key: 'vote' | 'liveHall' | 'meetings') => ({
     tabBarLabel: t(key),
     tabBarLabelStyle: { fontFamily: fontsReady ? 'Cairo_600SemiBold' : undefined, fontSize: tablet ? 13 : 11 },
   });
   return (
     <Tab.Navigator
+      initialRouteName="Vote"
+      screenLayout={({ children }) => <TabShell>{children}</TabShell>}
       screenOptions={{
         headerShown: false,
         sceneStyle: {
-          backgroundColor: colors.ivory,
-          paddingTop: top,
+          backgroundColor: colors.canvas,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
-        tabBarStyle: {
-          backgroundColor: colors.card,
-          borderTopColor: colors.line,
-          height: (tablet ? 64 : 56) + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 6),
-          paddingTop: 6,
-          paddingHorizontal: tablet ? 28 : 0,
-        },
-        tabBarItemStyle: tablet ? { paddingVertical: 4 } : undefined,
+        tabBarStyle: { display: 'none' },
+        tabBarItemStyle: tablet ? { paddingVertical: 4 } : { paddingTop: 4 },
+        tabBarIconStyle: { marginBottom: 0 },
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
       }}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ ...label('home'), tabBarIcon: ({ color, size }) => <Ionicons name="home" color={color} size={size} /> }} />
-      <Tab.Screen name="Meetings" component={MeetingsScreen} options={{ ...label('meetings'), tabBarIcon: ({ color, size }) => <Ionicons name="calendar" color={color} size={size} /> }} />
-      <Tab.Screen name="Members" component={MembersScreen} options={{ ...label('members'), tabBarIcon: ({ color, size }) => <Ionicons name="people" color={color} size={size} /> }} />
-      <Tab.Screen name="Documents" component={DocumentsScreen} options={{ ...label('documents'), tabBarIcon: ({ color, size }) => <Ionicons name="documents" color={color} size={size} /> }} />
-      <Tab.Screen name="More" component={MoreScreen} options={{ ...label('more'), tabBarIcon: ({ color, size }) => <Ionicons name="ellipsis-horizontal" color={color} size={size} /> }} />
+      <Tab.Screen
+        name="Vote"
+        component={VoteTabScreen}
+        options={{
+          ...label('vote'),
+          tabBarIcon: () => <VoteTabIcon glow={Boolean(openVoteId)} />,
+        }}
+      />
+      <Tab.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{ ...label('liveHall'), tabBarIcon: ({ size }) => <TabBitmapIcon name="navMicrophone" size={size + 4} /> }}
+      />
+      <Tab.Screen
+        name="Meetings"
+        component={MeetingsScreen}
+        options={{ ...label('meetings'), tabBarIcon: ({ size }) => <TabBitmapIcon name="navCalendar" size={size + 4} /> }}
+      />
     </Tab.Navigator>
   );
+}
+
+function TabsOnly() {
+  return <Tabs />;
 }
 
 function InboxLink() {
@@ -125,33 +142,43 @@ function Root() {
   }
   return (
     <View style={{ flex: 1, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
-      {user ? <InboxLink /> : null}
-      <NavigationContainer ref={navigationRef} theme={navigationTheme}>
-        <Stack.Navigator
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.green },
-            headerTintColor: colors.ivory,
-            headerShadowVisible: false,
-            contentStyle: { backgroundColor: colors.ivory },
-            statusBarStyle: 'light',
-            statusBarTranslucent: true,
-          }}
-        >
-          {user ? (
-            <>
-              <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false, statusBarStyle: 'dark' }} />
-              <Stack.Screen name="Meeting" component={MeetingScreen} />
-              <Stack.Screen name="Live" component={LiveScreen} />
-              <Stack.Screen name="Vote" component={VoteScreen} />
-              <Stack.Screen name="Member" component={MemberScreen} />
-              <Stack.Screen name="Document" component={DocumentScreen} />
-              <Stack.Screen name="Notifications" component={NotificationsScreen} />
-            </>
-          ) : (
+      {user ? (
+        <OpenVoteProvider>
+          <InboxLink />
+          <View style={{ flex: 1 }}>
+            <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+              <Stack.Navigator
+                screenOptions={{
+                  headerStyle: { backgroundColor: colors.green },
+                  headerTintColor: colors.ivory,
+                  headerShadowVisible: false,
+                  contentStyle: { backgroundColor: colors.canvas },
+                  statusBarStyle: 'light',
+                  statusBarTranslucent: true,
+                }}
+              >
+                <Stack.Screen name="Tabs" component={TabsOnly} options={{ headerShown: false, statusBarStyle: 'light' }} />
+                <Stack.Screen name="Vote" component={VoteScreen} options={{ headerShown: false, statusBarStyle: 'light' }} />
+                <Stack.Screen name="Settings" component={MoreScreen} options={{ headerShown: false }} />
+                <Stack.Screen name="Members" component={MembersScreen} />
+                <Stack.Screen name="Documents" component={DocumentsScreen} />
+                <Stack.Screen name="Meeting" component={MeetingScreen} />
+                <Stack.Screen name="Live" component={LiveScreen} />
+                <Stack.Screen name="Member" component={MemberScreen} />
+                <Stack.Screen name="Document" component={DocumentScreen} />
+                <Stack.Screen name="Notifications" component={NotificationsScreen} />
+              </Stack.Navigator>
+            </NavigationContainer>
+            <MainTabBar />
+          </View>
+        </OpenVoteProvider>
+      ) : (
+        <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+          <Stack.Navigator screenOptions={{ contentStyle: { backgroundColor: colors.canvas } }}>
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false, statusBarStyle: 'light' }} />
-          )}
-        </Stack.Navigator>
-      </NavigationContainer>
+          </Stack.Navigator>
+        </NavigationContainer>
+      )}
     </View>
   );
 }
@@ -163,7 +190,7 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <SessionProvider fontsReady={loaded}>
-        <View style={{ flex: 1, backgroundColor: colors.greenDeep }}>
+        <View style={{ flex: 1, backgroundColor: colors.canvas }}>
           {splashDone ? (loaded || error ? <Root /> : null) : <SplashOverlay onDone={finishSplash} />}
         </View>
       </SessionProvider>

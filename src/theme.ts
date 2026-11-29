@@ -4,11 +4,18 @@ export const colors = {
   gold: '#C4A35A',
   goldSoft: '#F4EFE4',
   ivory: '#F4F7FB',
+  /** Prototype main scroll background (slate-50). */
+  canvas: '#F8FAFC',
+  /** Inset panels inside cards (slate-50 / prototype bg-slate-50). */
+  insetBg: '#F1F5F9',
+  headerSubtle: 'rgba(244, 247, 251, 0.75)',
   card: '#FFFFFF',
   ink: '#191D34',
   muted: '#5C6B7A',
   line: '#E3E8EF',
   danger: '#8C2F2F',
+  live: '#DC2626',
+  liveSoft: '#FEE2E2',
   ok: '#1F6B4A',
   present: '#E7EEF6',
   absent: '#EEF1F5',

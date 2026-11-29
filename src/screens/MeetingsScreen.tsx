@@ -1,13 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api, savePdfToDownloads } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { CirculatedProgramme, Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
-import { Badge, Button, Card, Field, LiveMark, Loading, Screen, T, useAppNav, useContentFrame, useHeader, voteStateLabel } from '../ui';
+import { ActionCell, ActionRow, Badge, Button, Card, CompactButton, DocChip, EnterLiveCta, Field, InsetPanel, LivePulseBadge, Loading, MemberAppHeader, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
 
 export function MeetingsScreen() {
   const i18n = useI18n();
@@ -49,12 +49,20 @@ export function MeetingsScreen() {
 
   return (
     <FlatList
-      style={{ flex: 1, backgroundColor: colors.ivory }}
+      style={{ flex: 1, backgroundColor: colors.canvas }}
       contentContainerStyle={[{ padding: 16 }, frame]}
       data={shown}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={(
         <>
+          <SectionHeader
+            title={i18n.t('meetings')}
+            trailing={(
+              <T size={12} color={colors.muted} weight="semi">
+                {new Date().toLocaleDateString(i18n.locale === 'ar' ? 'ar' : i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' })}
+              </T>
+            )}
+          />
           {programmes.length > 0 ? (
             <Card style={{ marginBottom: 12 }}>
               <T weight="bold">{i18n.t('meetingsProgramme')}</T>
@@ -80,12 +88,13 @@ export function MeetingsScreen() {
       renderItem={({ item, index }) => (
         <Rise delay={Math.min(index, 6) * 50}>
         <Pressable onPress={() => navigation.navigate('Meeting', { id: item.id })}>
-          <Card gold={item.status === 'in_session'}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <Badge label={i18n.text(item.statusName) || item.status} tone={item.liveState === 'open' ? 'green' : 'muted'} />
-              {item.liveState === 'open' ? <LiveMark label={i18n.t('live')} /> : item.liveState === 'suspended' ? <Badge label={i18n.t('sittingSuspended')} tone="gold" /> : null}
+          <Card live={item.liveState === 'open'}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+              {item.liveState === 'open' ? <LivePulseBadge label={i18n.t('liveNow')} /> : <Badge label={i18n.text(item.statusName) || item.status} tone="muted" />}
+              {item.liveState === 'suspended' ? <Badge label={i18n.t('sittingSuspended')} tone="gold" /> : null}
+              <T color={colors.muted} size={12} style={{ flexShrink: 1 }}>{item.venueCity ?? ''}</T>
             </View>
-            <T weight="bold" size={18} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
+            <T weight="bold" size={17} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
             <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{i18n.text(item.body.name)}</T>
             <T color={colors.muted} size={14}>{i18n.when(item.startsAt)}{item.venueCity ? ` · ${item.venueCity}` : ''}</T>
           </Card>
@@ -99,11 +108,14 @@ export function MeetingsScreen() {
 export function MeetingScreen({ route }: { route: { params: { id: string } } }) {
   const i18n = useI18n();
   const navigation = useAppNav();
+  const stackNav = useNavigation();
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  useHeader(i18n.t('meetings'));
+  useLayoutEffect(() => {
+    stackNav.setOptions({ headerShown: false });
+  }, [stackNav]);
 
   const load = useCallback(async () => {
     try {
@@ -127,66 +139,99 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
 
   return (
     <Screen>
+      <MemberAppHeader
+        showBack
+        safeTop
+        bleed={false}
+        badge={i18n.text(i18n.user?.state?.name) || undefined}
+      />
       <Rise>
-      <Card gold>
-        <T weight="bold" size={22}>{i18n.text(meeting.title)}</T>
-        <T color={colors.muted} style={{ marginTop: 6 }}>{i18n.text(meeting.body.name)} · {i18n.text(meeting.statusName)}</T>
-        <T color={colors.muted} size={14}>{i18n.when(meeting.startsAt)} – {i18n.when(meeting.endsAt)}</T>
-        <T size={14} style={{ marginTop: 4 }}>{i18n.text(meeting.venueName)}{meeting.venueCity ? ` · ${meeting.venueCity}` : ''}</T>
-        <T size={14} color={colors.green} style={{ marginTop: 10 }}>{i18n.t('noVideo')}</T>
-        {meeting.liveState === 'open' ? <LiveMark label={i18n.t('live')} /> : null}
+      <Card live={meeting.liveState === 'open'}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+          {meeting.liveState === 'open' ? <LivePulseBadge label={i18n.t('liveNow')} /> : <Badge label={i18n.text(meeting.statusName)} tone="muted" />}
+          <T color={colors.muted} size={12} weight="semi" style={{ flexShrink: 1 }}>
+            {i18n.text(meeting.venueName)}{meeting.venueCity ? ` · ${meeting.venueCity}` : ''}
+          </T>
+        </View>
+        <T weight="bold" size={17} style={{ marginTop: 8 }}>{i18n.text(meeting.title)}</T>
+        <T color={colors.muted} size={12} style={{ marginTop: 4 }}>{i18n.text(meeting.body.name)}</T>
+        <T color={colors.muted} size={12}>{i18n.when(meeting.startsAt)} – {i18n.when(meeting.endsAt)}</T>
+        <T size={13} color={colors.green} style={{ marginTop: 8 }}>{i18n.t('noVideo')}</T>
+        {meeting.invited ? <AttendanceInset meeting={meeting} onChanged={() => void load()} /> : null}
         <HallEntry meeting={meeting} />
       </Card>
       </Rise>
-      <AttendanceCard meeting={meeting} onChanged={() => void load()} />
 
       <Rise delay={80}>
-      <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('sharedDocs')}</T>
+      <SectionHeader title={i18n.t('sharedDocs')} trailing={shared.length ? <Badge label={i18n.n(shared.length)} tone="muted" /> : undefined} />
       {downloadNote ? <T color={colors.ok} size={13} style={{ marginBottom: 8 }}>{downloadNote}</T> : null}
-      {shared.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T> : shared.map((doc) => (
-        <Card key={doc.id}>
-          <Pressable onPress={() => navigation.navigate('Document', { id: doc.id })}>
-            <Badge label={doc.mimeType?.includes('pdf') || doc.hasFile ? 'PDF' : i18n.t('sharedDocs')} tone="gold" />
-            <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(doc.title)}</T>
-            <T color={colors.muted} size={13}>{doc.referenceNo}</T>
-          </Pressable>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-            <View style={{ flex: 1 }}>
-              <Button label={doc.hasFile ? i18n.t('viewPdf') : i18n.t('openShared')} onPress={() => navigation.navigate('Document', { id: doc.id })} />
-            </View>
-            {doc.hasFile ? (
-              <View style={{ flex: 1 }}>
-                <Button
-                  label={downloadingId === doc.id ? i18n.t('downloading') : i18n.t('downloadPdf')}
-                  kind="ghost"
-                  disabled={downloadingId === doc.id}
-                  onPress={() => {
-                    setDownloadingId(doc.id);
-                    setDownloadNote(null);
-                    void savePdfToDownloads(`/documents/${doc.id}/file`, doc.referenceNo || doc.id)
-                      .then((saved) => setDownloadNote(i18n.fill('savedToDownloads', { name: saved })))
-                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : i18n.t('retry')))
-                      .finally(() => setDownloadingId(null));
-                  }}
-                />
-              </View>
-            ) : null}
-          </View>
-        </Card>
-      ))}
-      </Rise>
-
-      <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('agenda')}</T>
-      {meeting.agenda?.items.length ? meeting.agenda.items.map((item) => (
-        <Card key={item.id}>
-          <T weight="semi">{i18n.n(item.position)}. {i18n.text(item.title)}</T>
-          {item.documents.map((doc) => (
-            <Pressable key={doc.id} onPress={() => navigation.navigate('Document', { id: doc.id })}>
-              <T color={colors.green} size={14} style={{ marginTop: 6 }}>{i18n.text(doc.title)}</T>
-            </Pressable>
+      {shared.length === 0 ? (
+        <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T>
+      ) : (
+        <Card>
+          {shared.map((doc, index) => (
+            <InsetPanel key={doc.id} style={{ marginTop: index ? 8 : 0 }}>
+              <Pressable onPress={() => navigation.navigate('Document', { id: doc.id })}>
+                <Badge label={doc.mimeType?.includes('pdf') || doc.hasFile ? 'PDF' : i18n.t('sharedDocs')} tone="gold" />
+                <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(doc.title)}</T>
+                <T color={colors.muted} size={13}>{doc.referenceNo}</T>
+              </Pressable>
+              <ActionRow>
+                <ActionCell>
+                  <Button
+                    label={doc.hasFile ? i18n.t('viewPdf') : i18n.t('openShared')}
+                    fill
+                    noMargin
+                    onPress={() => navigation.navigate('Document', { id: doc.id })}
+                  />
+                </ActionCell>
+                {doc.hasFile ? (
+                  <ActionCell>
+                    <Button
+                      label={downloadingId === doc.id ? i18n.t('downloading') : i18n.t('downloadPdf')}
+                      kind="ghost"
+                      fill
+                      noMargin
+                      disabled={downloadingId === doc.id}
+                      onPress={() => {
+                        setDownloadingId(doc.id);
+                        setDownloadNote(null);
+                        void savePdfToDownloads(`/documents/${doc.id}/file`, doc.referenceNo || doc.id)
+                          .then((saved) => setDownloadNote(i18n.fill('savedToDownloads', { name: saved })))
+                          .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : i18n.t('retry')))
+                          .finally(() => setDownloadingId(null));
+                      }}
+                    />
+                  </ActionCell>
+                ) : null}
+              </ActionRow>
+            </InsetPanel>
           ))}
         </Card>
-      )) : <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T>}
+      )}
+      </Rise>
+
+      <Card>
+        <SectionHeader
+          compact
+          title={i18n.t('publishedAgenda')}
+          trailing={meeting.agenda?.items.length ? <Badge label={`${i18n.n(meeting.agenda.items.length)}`} tone="muted" /> : undefined}
+        />
+        {!meeting.agenda?.items.length ? (
+          <T color={colors.muted}>{i18n.t('noItems')}</T>
+        ) : meeting.agenda.items.map((item, index) => (
+          <InsetPanel key={item.id} style={{ marginTop: index ? 8 : 0 }}>
+            <T weight="semi" size={14}>{i18n.n(item.position)}. {i18n.text(item.title)}</T>
+            {item.documents.map((doc) => (
+              <DocChip
+                key={doc.id}
+                label={i18n.text(doc.title)}
+                onPress={() => navigation.navigate('Document', { id: doc.id })}
+              />
+            ))}
+          </InsetPanel>
+        ))}
+      </Card>
 
       <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('votesOnAgenda')}</T>
       {meeting.votes.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T> : meeting.votes.map((vote) => (
@@ -234,50 +279,93 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
     if (!open) return <T color={meeting.liveState === 'closed' ? colors.danger : colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>;
   }
   if (open && meeting.liveSessionId) {
-    return <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })} />;
+  return (
+      <EnterLiveCta
+        label={i18n.t('openSitting')}
+        onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })}
+      />
+    );
   }
   return <T color={colors.muted} size={14} style={{ marginTop: 10 }}>{i18n.t('notStarted')}</T>;
 }
 
-function AttendanceCard({ meeting, onChanged }: { meeting: MeetingDetail; onChanged: () => void }) {
+function AttendanceInset({ meeting, onChanged }: { meeting: MeetingDetail; onChanged: () => void }) {
   const i18n = useI18n();
   const [reason, setReason] = useState(meeting.myApology?.reason ?? '');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!meeting.invited) return null;
+  const statusLabel =
+    meeting.myAttendance === 'in'
+      ? i18n.t('attendanceMarked')
+      : meeting.myApology
+        ? i18n.t('apologySent')
+        : i18n.t('absent');
+
+  const statusTone = meeting.myAttendance === 'in' ? 'green' : meeting.myApology ? 'gold' : 'muted';
+
   return (
-    <Card>
-      <T weight="bold">{i18n.t('markAttendance')}</T>
-      {meeting.myAttendance === 'in' ? <T color={colors.ok} size={14} style={{ marginTop: 6 }}>{i18n.t('attendanceMarked')}</T> : null}
-      {meeting.liveState === 'open' && meeting.liveSessionId && meeting.myAttendance !== 'in' ? (
-        <Button
-          label={i18n.t('markAttendance')}
-          disabled={busy}
-          onPress={() => {
-            setBusy(true);
-            void api(`/sessions/${meeting.liveSessionId}/attendance`, { method: 'POST', body: { direction: 'in' } })
-              .then(() => { setNote(i18n.t('attendanceMarked')); onChanged(); })
-              .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
-              .finally(() => setBusy(false));
-          }}
-        />
-      ) : null}
-      <Field label={i18n.t('apologyHint')} value={reason} onChangeText={setReason} />
-      <Button
-        label={busy ? i18n.t('loading') : i18n.t('apology')}
-        kind="ghost"
-        disabled={busy || !reason.trim()}
-        onPress={() => {
-          setBusy(true);
-          void api(`/meetings/${meeting.id}/apology`, { method: 'POST', body: { reason: reason.trim() } })
-            .then(() => { setNote(i18n.t('apologySent')); onChanged(); })
-            .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
-            .finally(() => setBusy(false));
-        }}
-      />
-      {meeting.myApology ? <T color={colors.muted} size={13}>{i18n.t('apologySent')} · {meeting.myApology.reason}</T> : null}
-      {note ? <T size={13} color={colors.green} style={{ marginTop: 6 }}>{note}</T> : null}
-    </Card>
+    <InsetPanel style={{ marginTop: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+        <T size={12} weight="bold">{i18n.t('markAttendance')}</T>
+        <Badge label={statusLabel} tone={statusTone} />
+      </View>
+      <View>
+        {meeting.liveState === 'open' && meeting.liveSessionId ? (
+          <ActionRow tight>
+            <ActionCell>
+              <CompactButton
+                label={i18n.t('markAttendance')}
+                fill
+                disabled={busy || meeting.myAttendance === 'in'}
+                onPress={() => {
+                  setBusy(true);
+                  void api(`/sessions/${meeting.liveSessionId}/attendance`, { method: 'POST', body: { direction: 'in' } })
+                    .then(() => { setNote(i18n.t('attendanceMarked')); onChanged(); })
+                    .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
+                    .finally(() => setBusy(false));
+                }}
+              />
+            </ActionCell>
+            <ActionCell>
+              <CompactButton
+                label={busy ? i18n.t('loading') : i18n.t('apology')}
+                kind="ghost"
+                fill
+                disabled={busy || !reason.trim()}
+                onPress={() => {
+                  if (!reason.trim()) return;
+                  setBusy(true);
+                  void api(`/meetings/${meeting.id}/apology`, { method: 'POST', body: { reason: reason.trim() } })
+                    .then(() => { setNote(i18n.t('apologySent')); onChanged(); })
+                    .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
+                    .finally(() => setBusy(false));
+                }}
+              />
+            </ActionCell>
+          </ActionRow>
+        ) : (
+          <Button
+            label={busy ? i18n.t('loading') : i18n.t('apology')}
+            kind="ghost"
+            fill
+            noMargin
+            disabled={busy || !reason.trim()}
+            onPress={() => {
+              setBusy(true);
+              void api(`/meetings/${meeting.id}/apology`, { method: 'POST', body: { reason: reason.trim() } })
+                .then(() => { setNote(i18n.t('apologySent')); onChanged(); })
+                .catch((caught: unknown) => setNote(caught instanceof Error ? caught.message : i18n.t('retry')))
+                .finally(() => setBusy(false));
+            }}
+          />
+        )}
+        <Field label={i18n.t('apologyHint')} value={reason} onChangeText={setReason} />
+        {meeting.myApology ? (
+          <T color={colors.muted} size={13} style={{ marginTop: 4 }}>{meeting.myApology.reason}</T>
+        ) : null}
+        {note ? <T size={13} color={colors.green} style={{ marginTop: 6 }}>{note}</T> : null}
+      </View>
+    </InsetPanel>
   );
 }
 

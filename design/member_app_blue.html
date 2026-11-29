@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arab Parliament — Member App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            emerald: { 950: '#001A36', 900: '#002D5B', 800: '#003d73', 700: '#004d8f' },
+            gold: { 400: '#d4c48a', 500: '#C4A35A', 600: '#9a7d3c' }
+          },
+          fontFamily: {
+            arabic: ['Cairo', 'sans-serif'],
+            latin: ['Plus Jakarta Sans', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Cairo', 'Plus Jakarta Sans', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-200 min-h-screen flex items-center justify-center p-4">
+
+  <!-- Mobile Device Frame -->
+  <div class="w-full max-w-[420px] h-[840px] bg-slate-50 rounded-[40px] shadow-2xl border-[10px] border-slate-900 overflow-hidden flex flex-col relative">
+    
+    <!-- Top Status Bar -->
+    <div class="bg-emerald-950 text-white px-6 pt-3 pb-2 flex justify-between items-center text-xs">
+      <span>09:41</span>
+      <div class="flex items-center gap-2">
+        <button onclick="toggleLang()" id="langBtn" class="bg-emerald-800 hover:bg-emerald-700 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-emerald-600 transition">
+          English / LTR
+        </button>
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Socket.IO Connected"></span>
+      </div>
+    </div>
+
+    <!-- App Header -->
+    <header class="bg-emerald-900 text-white px-5 py-4 shadow-md">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-emerald-950 font-extrabold text-lg shadow">
+            بر
+          </div>
+          <div>
+            <h1 class="font-bold text-base leading-tight" data-i18n="appTitle">البرلمان العربي</h1>
+            <p class="text-xs text-emerald-200" data-i18n="memberRole">سعادة العضو / د. طارق المنصور</p>
+          </div>
+        </div>
+        <span class="text-[11px] bg-emerald-950/60 border border-emerald-700 px-2.5 py-1 rounded-lg text-amber-300 font-semibold" data-i18n="committeeBadge">
+          لجنة الشؤون التشريعية
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content Area -->
+    <main class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+
+      <!-- TAB 1: MEETINGS & ATTENDANCE -->
+      <div id="view-meetings" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-slate-800 text-lg" data-i18n="upcomingMeetings">الجلسات والاجتماعات</h2>
+          <span class="text-xs text-slate-500">28 Nov 2026</span>
+        </div>
+
+        <!-- Active Session Card -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border-2 border-emerald-600 relative overflow-hidden">
+          <div class="flex justify-between items-start mb-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">
+              <span class="w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
+              <span data-i18n="liveNow">منعقدة الآن</span>
+            </span>
+            <span class="text-xs font-semibold text-slate-500" data-i18n="hallName">القاعة الرئيسية - القاهرة</span>
+          </div>
+          <h3 class="font-bold text-slate-900 text-base mb-1" data-i18n="sessionTitle">الجلسة العامة الثانية - دور الانعقاد الرابع</h3>
+          <p class="text-xs text-slate-500 mb-3" data-i18n="sessionTime">10:00 ص - 01:00 م • النصاب مكتمل (68/88)</p>
+
+          <!-- Attendance Response -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 mb-3">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-bold text-slate-700" data-i18n="attendanceStatus">حالة الحضور:</span>
+              <span id="attBadge" class="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded" data-i18n="confirmed">تم تأكيد الحضور</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setAttendance('confirmed')" class="py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 transition" data-i18n="btnConfirm">تأكيد الحضور</button>
+              <button onclick="setAttendance('apology')" class="py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition" data-i18n="btnApology">تقديم اعتذار</button>
+            </div>
+          </div>
+
+          <button onclick="switchTab('live')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-800 to-emerald-950 text-amber-300 font-bold text-sm shadow hover:opacity-95 transition flex items-center justify-center gap-2">
+            <span data-i18n="enterLive">الدخول إلى قاعة الجلسة المباشرة</span>
+            <span>←</span>
+          </button>
+        </div>
+
+        <!-- Published Agenda & Documents -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold text-slate-800 text-sm mb-3 flex items-center justify-between">
+            <span data-i18n="publishedAgenda">جدول الأعمال والوثائق المعتمدة</span>
+            <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">3 بنود</span>
+          </h3>
+          <div class="space-y-2.5">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="flex justify-between text-xs text-emerald-800 font-bold mb-1">
+                <span data-i18n="item1">البند الأول • قيد المناقشة</span>
+                <span>10:15</span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800 mb-2" data-i18n="item1Desc">مشروع القانون العربي الاسترشادي للأمن السيبراني وحماية البيانات.</p>
+              <button onclick="alert('Downloading Signed Temporary Link: CyberSecurity_Draft_v2.pdf')" class="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg hover:bg-amber-100">
+                <span>📄</span>
+                <span data-i18n="doc1">مسودة المشروع (PDF - 1.4 MB)</span>
+              </button>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="flex justify-between text-xs text-slate-500 font-bold mb-1">
+                <span data-i18n="item2">البند الثاني • مدرج للتصويت</span>
+                <span>11:00</span>
+              </div>
+              <p class="text-xs font-semibold text-slate-800" data-i18n="item2Desc">تقرير لجنة الشؤون الاقتصادية حول التكامل الرقمي العربي.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: LIVE FLOOR & REQUEST TO SPEAK -->
+      <div id="view-live" class="hidden space-y-4">
+        <!-- Current Speaker Card -->
+        <div class="bg-emerald-950 text-white rounded-2xl p-4 shadow-md border border-emerald-800">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-[11px] uppercase tracking-wider text-amber-400 font-bold" data-i18n="currentSpeaker">المتحدث الحالي على المنصة</span>
+            <span class="bg-emerald-900 border border-emerald-700 px-2 py-0.5 rounded text-xs font-mono text-emerald-300" id="memberTimer">02:45</span>
+          </div>
+          <div class="flex items-center gap-3 mt-2">
+            <div class="w-12 h-12 rounded-full bg-emerald-800 border-2 border-amber-400 flex items-center justify-center font-bold text-lg">
+              س ع
+            </div>
+            <div>
+              <h3 class="font-bold text-base" data-i18n="speakerName">معالي السيد / سالم العتيبي</h3>
+              <p class="text-xs text-emerald-300" data-i18n="speakerCountry">وفد المملكة العربية السعودية • مداخلة رئيسية</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floor Request Actions -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+          <h3 class="font-bold text-slate-800 text-sm" data-i18n="floorControls">طلب الكلمة والمداخلات</h3>
+          
+          <div id="requestStatusBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex justify-between items-center">
+            <div>
+              <span class="font-bold block" id="reqTypeLabel">طلب كلمة مسجل</span>
+              <span class="text-[11px]" data-i18n="queuePos">ترتيبك في القائمة: #3</span>
+            </div>
+            <button onclick="cancelSpeechRequest()" class="text-xs font-bold text-red-600 underline" data-i18n="cancelReq">إلغاء</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="requestSpeech('word')" class="p-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white flex flex-col items-center justify-center gap-1.5 shadow transition">
+              <span class="text-2xl">🎙️</span>
+              <span class="font-bold text-xs" data-i18n="reqWord">طلب الكلمة</span>
+            </button>
+            <button onclick="requestSpeech('order')" class="p-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 flex flex-col items-center justify-center gap-1.5 shadow transition">
+              <span class="text-2xl">⚖️</span>
+              <span class="font-bold text-xs" data-i18n="pointOfOrder">نقطة نظام</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Speaker Queue -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold text-slate-800 text-sm mb-3" data-i18n="speakerQueue">قائمة طالبي الكلمة (مباشر)</h3>
+          <ul id="queueList" class="space-y-2 text-xs">
+            <li class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center gap-2">
+                <span class="w-5 h-5 rounded-full bg-emerald-900 text-white flex items-center justify-center font-bold text-[10px]">1</span>
+                <span class="font-bold text-slate-800">أ. ليلى بن علي (تونس)</span>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold" data-i18n="typeWord">كلمة</span>
+            </li>
+            <li class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center gap-2">
+                <span class="w-5 h-5 rounded-full bg-emerald-900 text-white flex items-center justify-center font-bold text-[10px]">2</span>
+                <span class="font-bold text-slate-800">د. مهند الكبيسي (العراق)</span>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold" data-i18n="typeOrder">نقطة نظام</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- TAB 3: OPEN VOTING -->
+      <div id="view-vote" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border-2 border-amber-500">
+          <div class="flex justify-between items-center mb-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold" data-i18n="openVoteBadge">تصويت علني مفتوح</span>
+            <span class="text-xs font-mono font-bold text-red-600">00:54</span>
+          </div>
+          <h3 class="font-bold text-slate-900 text-sm mb-2" data-i18n="voteTopic">الموافقة من حيث المبدأ على مشروع القانون الاسترشادي للأمن السيبراني</h3>
+          <p class="text-xs text-slate-500 mb-4" data-i18n="voteRule">قاعدة التصويت: الأغلبية البسيطة • صوت واحد لكل عضو مسجل</p>
+
+          <!-- Voting Buttons -->
+          <div id="voteButtons" class="space-y-2.5">
+            <button onclick="castVote('موافق / Approve')" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow flex items-center justify-between px-4 transition">
+              <span data-i18n="voteYes">موافق</span>
+              <span>✓</span>
+            </button>
+            <button onclick="castVote('غير موافق / Reject')" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow flex items-center justify-between px-4 transition">
+              <span data-i18n="voteNo">غير موافق</span>
+              <span>✕</span>
+            </button>
+            <button onclick="castVote('ممتنع / Abstain')" class="w-full py-3 rounded-xl bg-slate-600 hover:bg-slate-700 text-white font-bold text-sm shadow flex items-center justify-between px-4 transition">
+              <span data-i18n="voteAbstain">ممتنع</span>
+              <span>—</span>
+            </button>
+          </div>
+
+          <!-- Vote Receipt -->
+          <div id="voteReceipt" class="hidden mt-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950">
+            <div class="flex items-center gap-2 font-bold text-sm text-emerald-800 mb-1">
+              <span>🔒</span>
+              <span data-i18n="voteRecorded">تم تسجيل صوتك بنجاح (غير قابل للتعديل)</span>
+            </div>
+            <p class="text-xs text-slate-700"><span data-i18n="yourChoice">اختيارك:</span> <strong id="chosenVoteText"></strong></p>
+            <p class="text-[11px] text-slate-500 font-mono mt-1">Server Timestamp: 2026-11-28T10:24:19Z</p>
+          </div>
+        </div>
+
+        <!-- Live Tally Bar -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex justify-between items-center">
+            <h4 class="font-bold text-slate-800 text-xs" data-i18n="liveTally">النتائج المباشرة (الخادم المركزي)</h4>
+            <span class="text-xs font-bold text-emerald-700" id="totalVotesCount">64 / 68</span>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div>
+              <div class="flex justify-between mb-1"><span data-i18n="voteYes">موافق</span><span id="yesCount" class="font-bold text-emerald-700">52</span></div>
+              <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div id="yesBar" class="bg-emerald-600 h-full transition-all" style="width: 81%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span data-i18n="voteNo">غير موافق</span><span id="noCount" class="font-bold text-rose-600">8</span></div>
+              <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div id="noBar" class="bg-rose-600 h-full transition-all" style="width: 12%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span data-i18n="voteAbstain">ممتنع</span><span id="absCount" class="font-bold text-slate-600">4</span></div>
+              <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div id="absBar" class="bg-slate-500 h-full transition-all" style="width: 7%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bg-white border-t border-slate-200 px-4 py-2.5 flex justify-around items-center">
+      <button onclick="switchTab('meetings')" id="nav-meetings" class="flex flex-col items-center gap-1 text-emerald-800 font-bold text-xs">
+        <span class="text-lg">📅</span>
+        <span data-i18n="navMeetings">الجلسات</span>
+      </button>
+      <button onclick="switchTab('live')" id="nav-live" class="flex flex-col items-center gap-1 text-slate-400 font-semibold text-xs">
+        <span class="text-lg">🎙️</span>
+        <span data-i18n="navLive">القاعة المباشرة</span>
+      </button>
+      <button onclick="switchTab('vote')" id="nav-vote" class="flex flex-col items-center gap-1 text-slate-400 font-semibold text-xs relative">
+        <span class="w-2 h-2 rounded-full bg-amber-500 absolute top-0 right-1 animate-ping"></span>
+        <span class="text-lg">🗳️</span>
+        <span data-i18n="navVote">التصويت</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    let currentLang = 'ar';
+    const dict = {
+      ar: {
+        appTitle: 'البرلمان العربي',
+        memberRole: 'سعادة العضو / د. طارق المنصور',
+        committeeBadge: 'لجنة الشؤون التشريعية',
+        upcomingMeetings: 'الجلسات والاجتماعات',
+        liveNow: 'منعقدة الآن',
+        hallName: 'القاعة الرئيسية - القاهرة',
+        sessionTitle: 'الجلسة العامة الثانية - دور الانعقاد الرابع',
+        sessionTime: '10:00 ص - 01:00 م • النصاب مكتمل (68/88)',
+        attendanceStatus: 'حالة الحضور:',
+        confirmed: 'تم تأكيد الحضور',
+        apologized: 'تم تسجيل الاعتذار',
+        btnConfirm: 'تأكيد الحضور',
+        btnApology: 'تقديم اعتذار',
+        enterLive: 'الدخول إلى قاعة الجلسة المباشرة',
+        publishedAgenda: 'جدول الأعمال والوثائق المعتمدة',
+        item1: 'البند الأول • قيد المناقشة',
+        item1Desc: 'مشروع القانون العربي الاسترشادي للأمن السيبراني وحماية البيانات.',
+        doc1: 'مسودة المشروع (PDF - 1.4 MB)',
+        item2: 'البند الثاني • مدرج للتصويت',
+        item2Desc: 'تقرير لجنة الشؤون الاقتصادية حول التكامل الرقمي العربي.',
+        currentSpeaker: 'المتحدث الحالي على المنصة',
+        speakerName: 'معالي السيد / سالم العتيبي',
+        speakerCountry: 'وفد المملكة العربية السعودية • مداخلة رئيسية',
+        floorControls: 'طلب الكلمة والمداخلات',
+        queuePos: 'ترتيبك في القائمة: #3',
+        cancelReq: 'إلغاء',
+        reqWord: 'طلب الكلمة',
+        pointOfOrder: 'نقطة نظام',
+        speakerQueue: 'قائمة طالبي الكلمة (مباشر)',
+        typeWord: 'كلمة',
+        typeOrder: 'نقطة نظام',
+        openVoteBadge: 'تصويت علني مفتوح',
+        voteTopic: 'الموافقة من حيث المبدأ على مشروع القانون الاسترشادي للأمن السيبراني',
+        voteRule: 'قاعدة التصويت: الأغلبية البسيطة • صوت واحد لكل عضو مسجل',
+        voteYes: 'موافق',
+        voteNo: 'غير موافق',
+        voteAbstain: 'ممتنع',
+        voteRecorded: 'تم تسجيل صوتك بنجاح (غير قابل للتعديل)',
+        yourChoice: 'اختيارك:',
+        liveTally: 'النتائج المباشرة (الخادم المركزي)',
+        navMeetings: 'الجلسات',
+        navLive: 'القاعة المباشرة',
+        navVote: 'التصويت'
+      },
+      en: {
+        appTitle: 'Arab Parliament',
+        memberRole: 'H.E. Member / Dr. Tariq Al-Mansoor',
+        committeeBadge: 'Legislative Affairs Committee',
+        upcomingMeetings: 'Sessions & Meetings',
+        liveNow: 'LIVE NOW',
+        hallName: 'Main Chamber - Cairo',
+        sessionTitle: '2nd Plenary Session - 4th Legislative Term',
+        sessionTime: '10:00 AM - 01:00 PM • Quorum Met (68/88)',
+        attendanceStatus: 'Attendance Status:',
+        confirmed: 'Confirmed Present',
+        apologized: 'Apology Submitted',
+        btnConfirm: 'Confirm Attendance',
+        btnApology: 'Submit Apology',
+        enterLive: 'Enter Live Session Floor',
+        publishedAgenda: 'Published Agenda & Documents',
+        item1: 'Item 1 • Under Discussion',
+        item1Desc: 'Draft Arab Guiding Law on Cybersecurity & Data Protection.',
+        doc1: 'Draft Law Document (PDF - 1.4 MB)',
+        item2: 'Item 2 • Scheduled for Vote',
+        item2Desc: 'Economic Affairs Committee Report on Arab Digital Integration.',
+        currentSpeaker: 'Current Floor Speaker',
+        speakerName: 'H.E. Salem Al-Otaibi',
+        speakerCountry: 'Kingdom of Saudi Arabia • Main Intervention',
+        floorControls: 'Floor Requests & Interventions',
+        queuePos: 'Your Queue Position: #3',
+        cancelReq: 'Cancel',
+        reqWord: 'Request to Speak',
+        pointOfOrder: 'Point of Order',
+        speakerQueue: 'Live Speaker Queue',
+        typeWord: 'Word',
+        typeOrder: 'Point of Order',
+        openVoteBadge: 'OPEN VOTE ACTIVE',
+        voteTopic: 'Approval in principle of the Arab Guiding Law on Cybersecurity',
+        voteRule: 'Rule: Simple Majority • One vote per registered member',
+        voteYes: 'Approve',
+        voteNo: 'Reject',
+        voteAbstain: 'Abstain',
+        voteRecorded: 'Your vote is locked & recorded on server',
+        yourChoice: 'Your Choice:',
+        liveTally: 'Live Authoritative Tally',
+        navMeetings: 'Meetings',
+        navLive: 'Live Floor',
+        navVote: 'Voting'
+      }
+    };
+
+    function toggleLang() {
+      currentLang = currentLang === 'ar' ? 'en' : 'ar';
+      document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.lang = currentLang;
+      document.getElementById('langBtn').textContent = currentLang === 'ar' ? 'English / LTR' : 'عربي / RTL';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[currentLang][key]) el.textContent = dict[currentLang][key];
+      });
+    }
+
+    function switchTab(tab) {
+      ['meetings', 'live', 'vote'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        const nav = document.getElementById('nav-' + t);
+        nav.className = t === tab
+          ? 'flex flex-col items-center gap-1 text-emerald-800 font-bold text-xs relative'
+          : 'flex flex-col items-center gap-1 text-slate-400 font-semibold text-xs relative';
+      });
+    }
+
+    function setAttendance(status) {
+      const badge = document.getElementById('attBadge');
+      if (status === 'confirmed') {
+        badge.className = 'text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded';
+        badge.textContent = dict[currentLang].confirmed;
+      } else {
+        badge.className = 'text-xs font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded';
+        badge.textContent = dict[currentLang].apologized;
+      }
+    }
+
+    function requestSpeech(type) {
+      document.getElementById('requestStatusBox').classList.remove('hidden');
+      document.getElementById('reqTypeLabel').textContent = type === 'word'
+        ? (currentLang === 'ar' ? 'تم تسجيل طلب كلمة' : 'Speech Request Registered')
+        : (currentLang === 'ar' ? 'تم تسجيل نقطة نظام (أولوية)' : 'Point of Order Registered (Priority)');
+      if (!document.getElementById('selfQueueItem')) {
+        const li = document.createElement('li');
+        li.id = 'selfQueueItem';
+        li.className = 'flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-300';
+        li.innerHTML = `<div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-amber-500 text-emerald-950 flex items-center justify-center font-bold text-[10px]">3</span><span class="font-bold text-emerald-950">د. طارق المنصور (أنت)</span></div><span class="px-2 py-0.5 rounded bg-emerald-200 text-emerald-900 font-semibold">${type === 'word' ? 'كلمة' : 'نقطة نظام'}</span>`;
+        document.getElementById('queueList').appendChild(li);
+      }
+    }
+
+    function cancelSpeechRequest() {
+      document.getElementById('requestStatusBox').classList.add('hidden');
+      const el = document.getElementById('selfQueueItem');
+      if (el) el.remove();
+    }
+
+    let voted = false;
+    function castVote(choice) {
+      if (voted) return;
+      voted = true;
+      document.getElementById('voteButtons').classList.add('opacity-50', 'pointer-events-none');
+      document.getElementById('voteReceipt').classList.remove('hidden');
+      document.getElementById('chosenVoteText').textContent = choice;
+      document.getElementById('totalVotesCount').textContent = '65 / 68';
+      if (choice.includes('موافق') && !choice.includes('غير')) {
+        document.getElementById('yesCount').textContent = '53';
+      }
+    }
+  </script>
+</body>
+</html>

@@ -5,6 +5,7 @@ import {
   Dimensions,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,6 +24,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { apiBaseUrl } from './api';
 import { flagSource } from './flags';
 import { useI18n, useSession } from './session';
+import { protoIcons, type ProtoIconKey } from './protoIcons';
+import { mainTabBarInset } from './MainTabBar';
 import { colors, face } from './theme';
 import type { RootStackParamList } from './types';
 
@@ -47,18 +50,53 @@ export function personPhoto(photo?: string | null) {
   return photo.startsWith('http') ? photo : `${apiBaseUrl.replace(/\/v1$/, '')}${photo}`;
 }
 
+export type FaceZoomProfile = {
+  appTitle?: string;
+  roleLine?: string;
+  badge?: string;
+  memberNumber?: string | null;
+  iso2?: string | null;
+  biography?: string | null;
+  rolesLine?: string | null;
+};
+
 export function Face({
   name,
   photo,
   size = 40,
   zoomable = true,
+  ring,
+  zoomProfile,
 }: {
   name: string;
   photo?: string | null;
   size?: number;
   zoomable?: boolean;
+  /** Gold ring like prototype current-speaker avatar. */
+  ring?: boolean;
+  /** Full detail block when the photo is opened (e.g. header menu). */
+  zoomProfile?: FaceZoomProfile;
 }) {
+  const i18n = useI18n();
   const [zoomed, setZoomed] = useState(false);
+  const wrap = (node: ReactNode) => (
+    ring ? (
+      <View
+        style={{
+          width: size + 6,
+          height: size + 6,
+          borderRadius: (size + 6) / 2,
+          borderWidth: 2,
+          borderColor: colors.gold,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {node}
+      </View>
+    ) : node
+  );
+
   const uri = personPhoto(photo);
   if (uri) {
     const img = (
@@ -67,7 +105,7 @@ export function Face({
         style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.line }}
       />
     );
-    if (!zoomable) return img;
+    if (!zoomable) return wrap(img);
     const { width } = Dimensions.get('window');
     const previewSize = Math.min(width - 48, 360);
     return (
@@ -79,7 +117,7 @@ export function Face({
           }}
           hitSlop={6}
         >
-          {img}
+          {wrap(img)}
         </Pressable>
         <Modal visible={zoomed} transparent animationType="fade" onRequestClose={() => setZoomed(false)}>
           <Pressable
@@ -109,13 +147,58 @@ export function Face({
                 style={{ width: previewSize, height: previewSize, borderRadius: 14, backgroundColor: colors.line }}
                 resizeMode="cover"
               />
-              {name ? (
-                <T weight="bold" size={18} style={{ marginTop: 12, textAlign: 'center' }}>
-                  {name}
-                </T>
-              ) : null}
+              <View style={{ width: '100%', marginTop: 12, alignItems: 'center', gap: 6 }}>
+                {zoomProfile?.appTitle ? (
+                  <T weight="bold" size={15} color={colors.gold} style={{ textAlign: 'center' }}>
+                    {zoomProfile.appTitle}
+                  </T>
+                ) : null}
+                {name ? (
+                  <T weight="bold" size={18} style={{ textAlign: 'center' }}>
+                    {name}
+                  </T>
+                ) : null}
+                {zoomProfile?.roleLine ? (
+                  <T size={13} color={colors.muted} style={{ textAlign: 'center' }}>
+                    {zoomProfile.roleLine}
+                  </T>
+                ) : null}
+                {zoomProfile?.iso2 ? <Flag iso2={zoomProfile.iso2} height={20} /> : null}
+                {zoomProfile?.badge ? (
+                  <View
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: colors.gold,
+                    }}
+                  >
+                    <T size={12} weight="semi" color={colors.gold} style={{ textAlign: 'center' }}>
+                      {zoomProfile.badge}
+                    </T>
+                  </View>
+                ) : null}
+                {zoomProfile?.memberNumber ? (
+                  <T size={13} color={colors.muted} style={{ textAlign: 'center' }}>
+                    {zoomProfile.memberNumber}
+                  </T>
+                ) : null}
+                {zoomProfile?.rolesLine ? (
+                  <T size={13} color={colors.muted} style={{ textAlign: 'center' }}>
+                    {zoomProfile.rolesLine}
+                  </T>
+                ) : null}
+                {zoomProfile?.biography ? (
+                  <ScrollView style={{ maxHeight: 120, width: '100%', marginTop: 4 }} showsVerticalScrollIndicator={false}>
+                    <T size={14} color={colors.ink} style={{ textAlign: 'center', lineHeight: 22 }}>
+                      {zoomProfile.biography}
+                    </T>
+                  </ScrollView>
+                ) : null}
+              </View>
               <View style={{ width: '100%', marginTop: 8 }}>
-                <Button label="إغلاق" kind="ghost" onPress={() => setZoomed(false)} />
+                <Button label={i18n.t('close')} kind="ghost" onPress={() => setZoomed(false)} />
               </View>
             </Pressable>
           </Pressable>
@@ -123,10 +206,11 @@ export function Face({
       </>
     );
   }
-  return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}>
-      <T size={Math.max(12, Math.round(size * 0.38))} color={colors.ivory} weight="bold">{name.trim().slice(0, 1) || '•'}</T>
-    </View>
+  const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join(' ') || '•';
+  return wrap(
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }}>
+      <T size={Math.max(12, Math.round(size * 0.34))} color={colors.ivory} weight="bold" numberOfLines={1} style={{ textAlign: 'center' }}>{initials}</T>
+    </View>,
   );
 }
 
@@ -179,18 +263,386 @@ export function T({
   size = 16,
   color = colors.ink,
   style,
+  numberOfLines,
+  ellipsizeMode,
 }: {
   children: ReactNode;
   weight?: 'regular' | 'semi' | 'bold';
   size?: number;
   color?: string;
   style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+  ellipsizeMode?: 'clip' | 'head' | 'middle' | 'tail';
 }) {
   const { fontsReady, locale } = useSession();
   return (
-    <Text style={[{ fontFamily: face(weight, fontsReady), fontSize: size, color, writingDirection: locale === 'ar' ? 'rtl' : 'ltr' }, style]}>
+    <Text
+      numberOfLines={numberOfLines}
+      ellipsizeMode={ellipsizeMode}
+      style={[
+        {
+          fontFamily: face(weight, fontsReady),
+          fontSize: size,
+          color,
+          writingDirection: locale === 'ar' ? 'rtl' : 'ltr',
+          flexShrink: 1,
+        },
+        style,
+      ]}
+    >
       {children}
     </Text>
+  );
+}
+
+/** Section title row like the HTML prototype (title + optional meta on the opposite side). */
+export function SectionHeader({
+  title,
+  trailing,
+  compact,
+}: {
+  title: string;
+  trailing?: ReactNode;
+  /** In-card section titles (prototype text-sm). */
+  compact?: boolean;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: compact ? 8 : 10, flexWrap: 'wrap' }}>
+      <T weight="bold" size={compact ? 14 : 17} color={colors.ink} style={{ flex: 1, minWidth: 120 }}>{title}</T>
+      {trailing}
+    </View>
+  );
+}
+
+/** Prototype app chrome: profile photo, titles, committee/state badge (HTML mockup header). */
+export function MemberAppHeader({
+  badge,
+  trailing,
+  showBack,
+  bleed = true,
+  safeTop = false,
+}: {
+  badge?: string;
+  trailing?: ReactNode;
+  showBack?: boolean;
+  /** Pull edge-to-edge inside padded scroll areas (tab home/meetings). */
+  bleed?: boolean;
+  /** Add status-bar inset when stack header is hidden (Live, etc.). */
+  safeTop?: boolean;
+}) {
+  const i18n = useI18n();
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const honorific = i18n.text(i18n.user?.honorific);
+  const name = i18n.text(i18n.user?.fullName);
+  const roleLine = [honorific, name].filter(Boolean).join(' / ');
+  const biography = i18n.text(i18n.user?.biography);
+  const rolesLine = i18n.user?.memberNumber ? null : i18n.user?.roles.join(' · ') || null;
+  const hasPhoto = Boolean(personPhoto(i18n.user?.photoUrl));
+  return (
+    <View
+      style={[
+        styles.memberHeader,
+        bleed && styles.memberHeaderBleed,
+        safeTop && { paddingTop: Math.max(insets.top, 10) + 8 },
+      ]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        {showBack ? (
+          <Pressable
+            onPress={() => navigation.goBack()}
+            hitSlop={10}
+            style={styles.headerBack}
+            accessibilityLabel={i18n.t('close')}
+          >
+            <Ionicons name="arrow-back" size={22} color={colors.ivory} />
+          </Pressable>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+          {hasPhoto ? (
+            <View style={styles.headerPhotoFrame}>
+              <Face
+                name={name}
+                photo={i18n.user?.photoUrl}
+                size={42}
+                zoomable
+                zoomProfile={{
+                  appTitle: i18n.t('appName'),
+                  roleLine: roleLine || undefined,
+                  badge,
+                  memberNumber: i18n.user?.memberNumber,
+                  iso2: i18n.user?.state?.iso2,
+                  biography: biography || undefined,
+                  rolesLine: rolesLine || undefined,
+                }}
+              />
+            </View>
+          ) : (
+            <View style={styles.memberLogo}>
+              <T weight="bold" size={17} color={colors.greenDeep}>بر</T>
+            </View>
+          )}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="bold" size={16} color={colors.ivory}>{i18n.t('appName')}</T>
+            <T size={12} color={colors.headerSubtle} style={{ marginTop: 2 }}>{roleLine || name}</T>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          {badge ? (
+            <View style={styles.headerBadge}>
+              <T size={11} weight="semi" color={colors.gold} style={{ textAlign: 'center' }} numberOfLines={2}>{badge}</T>
+            </View>
+          ) : null}
+          {trailing}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Prototype attendance / grid buttons (text-xs, shorter). */
+export function CompactButton({
+  label,
+  onPress,
+  kind = 'primary',
+  disabled,
+  fill,
+}: {
+  label: string;
+  onPress: () => void;
+  kind?: 'primary' | 'ghost';
+  disabled?: boolean;
+  fill?: boolean;
+}) {
+  const background = kind === 'ghost' ? colors.card : colors.green;
+  const color = kind === 'ghost' ? colors.ink : colors.ivory;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.compactButton,
+        fill && styles.buttonFill,
+        {
+          backgroundColor: background,
+          borderWidth: kind === 'ghost' ? 1 : 0,
+          borderColor: '#CBD5E1',
+          opacity: disabled ? 0.5 : pressed ? 0.9 : 1,
+        },
+      ]}
+    >
+      <T weight="bold" size={12} color={color} style={{ textAlign: 'center' }}>{label}</T>
+    </Pressable>
+  );
+}
+
+/** Amber document pill (prototype PDF chip). */
+export function DocChip({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.docChip}>
+      <ProtoIcon name="docPage" size={16} />
+      <T weight="bold" size={11} color="#92400E" style={{ flex: 1 }}>{label}</T>
+    </Pressable>
+  );
+}
+
+/** Full-width stacked vote option (prototype TAB 3). */
+export function VoteStackButton({
+  label,
+  onPress,
+  disabled,
+  tone,
+  symbol,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone: 'yes' | 'no' | 'abstain';
+  symbol: string;
+}) {
+  const background = tone === 'yes' ? '#1B7A4A' : tone === 'no' ? '#C62828' : '#475569';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.voteStackBtn,
+        { backgroundColor: background, opacity: disabled ? 0.45 : pressed ? 0.92 : 1 },
+      ]}
+    >
+      <T weight="bold" size={14} color={colors.ivory}>{label}</T>
+      <T weight="bold" size={18} color={colors.ivory}>{symbol}</T>
+    </Pressable>
+  );
+}
+
+export function TallyBar({ label, count, total, color }: { label: string; count: number; total: number; color: string }) {
+  const pct = total > 0 ? Math.min(100, Math.round((count / total) * 100)) : 0;
+  return (
+    <View style={{ marginTop: 8 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+        <T size={12}>{label}</T>
+        <T size={12} weight="bold" style={{ color }}>{count}</T>
+      </View>
+      <View style={styles.tallyTrack}>
+        <View style={[styles.tallyFill, { width: `${pct}%`, backgroundColor: color }]} />
+      </View>
+    </View>
+  );
+}
+
+/** Inner panel (prototype’s rounded slate inset). */
+export function InsetPanel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.inset, style]}>{children}</View>;
+}
+
+export function ActionRow({ children, tight }: { children: ReactNode; tight?: boolean }) {
+  return <View style={[styles.actionRow, tight && styles.actionRowTight]}>{children}</View>;
+}
+
+export function ActionCell({ children }: { children: ReactNode }) {
+  return <View style={styles.actionCell}>{children}</View>;
+}
+
+/** Red “live now” pill like the HTML prototype. */
+export function LivePulseBadge({ label }: { label: string }) {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 0.25, duration: 600, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 600, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  return (
+    <View style={styles.liveBadge}>
+      <Animated.View style={[styles.liveDot, { opacity: pulse }]} />
+      <T size={12} weight="bold" color={colors.live}>{label}</T>
+    </View>
+  );
+}
+
+/** Full-width gold-on-navy CTA (prototype “enter live floor”). */
+export function EnterLiveCta({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.enterLive,
+        { opacity: disabled ? 0.5 : pressed ? 0.92 : 1 },
+      ]}
+    >
+      <T weight="bold" size={14} color={colors.gold} style={{ flex: 1, textAlign: 'center' }}>{label}</T>
+      <Ionicons name="arrow-back" size={18} color={colors.gold} />
+    </Pressable>
+  );
+}
+
+export function ProtoIcon({ name, size = 28 }: { name: ProtoIconKey; size?: number }) {
+  return (
+    <Image source={protoIcons[name]} style={{ width: size, height: size }} resizeMode="contain" />
+  );
+}
+
+/** Tab bar / inline bitmap icon (prototype emoji assets). */
+export function TabBitmapIcon({ name, size = 24 }: { name: ProtoIconKey; size?: number }) {
+  return <Image source={protoIcons[name]} style={{ width: size, height: size }} resizeMode="contain" />;
+}
+
+/** Ballot tab — gold ring pulse while a vote is open (prototype). */
+export function VoteTabIcon({ size = 26, glow }: { size?: number; glow?: boolean }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!glow) {
+      pulse.setValue(0);
+      scale.setValue(1);
+      return undefined;
+    }
+    const loop = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: false }),
+          Animated.timing(pulse, { toValue: 0, duration: 700, useNativeDriver: false }),
+        ]),
+        Animated.sequence([
+          Animated.timing(scale, { toValue: 1.14, duration: 700, useNativeDriver: true }),
+          Animated.timing(scale, { toValue: 1, duration: 700, useNativeDriver: true }),
+        ]),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [glow, pulse, scale]);
+  const borderColor = glow
+    ? pulse.interpolate({ inputRange: [0, 1], outputRange: ['#F5D77A', '#FFD54F'] })
+    : colors.line;
+  const shadowOpacity = glow ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }) : 0;
+  const outerOpacity = glow ? pulse.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.55] }) : 0;
+  return (
+    <Animated.View style={{ transform: [{ scale: glow ? scale : 1 }], alignItems: 'center', justifyContent: 'center' }}>
+      {glow ? (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            width: size + 22,
+            height: size + 22,
+            borderRadius: (size + 22) / 2,
+            backgroundColor: colors.gold,
+            opacity: outerOpacity,
+          }}
+        />
+      ) : null}
+      <Animated.View
+        style={{
+          padding: 5,
+          borderRadius: 16,
+          borderWidth: glow ? 2.5 : 0,
+          borderColor,
+          shadowColor: colors.gold,
+          shadowOpacity,
+          shadowRadius: glow ? 16 : 0,
+          shadowOffset: { width: 0, height: 0 },
+          elevation: glow ? 12 : 0,
+        }}
+      >
+        <TabBitmapIcon name="navBallot" size={size} />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/** Two-column floor action tile (mic / point of order) — prototype emoji PNGs. */
+export function IconTile({
+  label,
+  icon,
+  onPress,
+  disabled,
+  kind = 'primary',
+}: {
+  label: string;
+  icon: ProtoIconKey;
+  onPress: () => void;
+  disabled?: boolean;
+  kind?: 'primary' | 'gold';
+}) {
+  const background = kind === 'gold' ? colors.gold : colors.green;
+  const color = kind === 'gold' ? colors.greenDeep : colors.ivory;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.iconTile,
+        { backgroundColor: background, opacity: disabled ? 0.45 : pressed ? 0.88 : 1 },
+      ]}
+    >
+      <ProtoIcon name={icon} size={36} />
+      <T weight="bold" size={12} color={color} style={{ textAlign: 'center', marginTop: 6 }}>{label}</T>
+    </Pressable>
   );
 }
 
@@ -214,8 +666,10 @@ export function Screen({
   scroll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const { frame } = useContentFrame();
-  const bottom = Math.max(24, insets.bottom + 16);
+  const { frame, tablet } = useContentFrame();
+  const { user } = useSession();
+  const tabInset = user ? mainTabBarInset(tablet, insets.bottom) : 0;
+  const bottom = Math.max(24, insets.bottom + 16) + tabInset;
   if (!scroll) return <View style={[styles.screen, frame, { paddingBottom: insets.bottom }]}>{children}</View>;
   return (
     <ScrollView
@@ -228,8 +682,24 @@ export function Screen({
   );
 }
 
-export function Card({ children, style, gold }: { children: ReactNode; style?: StyleProp<ViewStyle>; gold?: boolean }) {
-  return <View style={[styles.card, gold && styles.goldBar, style]}>{children}</View>;
+export function Card({
+  children,
+  style,
+  gold,
+  live,
+  voteOpen,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  gold?: boolean;
+  /** Strong accent border for an active sitting (prototype live session card). */
+  live?: boolean;
+  /** Open vote card (prototype border-amber-500). */
+  voteOpen?: boolean;
+}) {
+  return (
+    <View style={[styles.card, gold && styles.goldBar, live && styles.cardLive, voteOpen && styles.cardVoteOpen, style]}>{children}</View>
+  );
 }
 
 export function Button({
@@ -238,12 +708,17 @@ export function Button({
   kind = 'primary',
   disabled,
   icon,
+  fill,
+  noMargin,
 }: {
   label: string;
   onPress: () => void;
   kind?: 'primary' | 'gold' | 'danger' | 'ghost';
   disabled?: boolean;
   icon?: ReactNode;
+  /** Stretch in a grid cell. */
+  fill?: boolean;
+  noMargin?: boolean;
 }) {
   const background = kind === 'gold' ? colors.gold : kind === 'danger' ? colors.danger : kind === 'ghost' ? 'transparent' : colors.green;
   const color = kind === 'ghost' ? colors.green : kind === 'gold' ? colors.greenDeep : colors.ivory;
@@ -251,10 +726,22 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.button, { backgroundColor: background, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, borderWidth: kind === 'ghost' ? 1 : 0, borderColor: colors.green, flexDirection: 'row', gap: 8 }]}
+      style={({ pressed }) => [
+        styles.button,
+        fill && styles.buttonFill,
+        noMargin && { marginTop: 0 },
+        {
+          backgroundColor: background,
+          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+          borderWidth: kind === 'ghost' ? 1 : 0,
+          borderColor: colors.green,
+          flexDirection: 'row',
+          gap: 8,
+        },
+      ]}
     >
       {icon}
-      <T weight="semi" color={color}>{label}</T>
+      <T weight="semi" color={color} size={14} style={{ flex: 1, textAlign: 'center', lineHeight: 22 }}>{label}</T>
     </Pressable>
   );
 }
@@ -293,7 +780,9 @@ export function Badge({ label, tone = 'gold' }: { label: string; tone?: 'gold' |
   const color = tone === 'green' ? colors.ok : tone === 'danger' ? colors.danger : tone === 'muted' ? colors.muted : colors.greenDeep;
   return (
     <View style={[styles.badge, { backgroundColor: background }]}>
-      <T size={12} weight="semi" color={color}>{label}</T>
+      <T size={12} weight="semi" color={color} style={{ textAlign: 'center' }} numberOfLines={1} ellipsizeMode="clip">
+        {label}
+      </T>
     </View>
   );
 }
@@ -354,19 +843,150 @@ export function LiveMark({ label }: { label: string }) {
   );
 }
 
+const cardShadow = Platform.select({
+  ios: { shadowColor: '#0f172a', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },
+  android: { elevation: 2 },
+  default: {},
+});
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ivory },
-  content: { padding: 16, paddingBottom: 40 },
+  screen: { flex: 1, backgroundColor: colors.canvas },
+  content: { padding: 16, paddingBottom: 40, gap: 4 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.line,
     padding: 16,
     marginBottom: 12,
     overflow: 'hidden',
+    ...cardShadow,
   },
+  cardLive: { borderWidth: 2, borderColor: colors.green },
   goldBar: { borderTopWidth: 3, borderTopColor: colors.gold },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.liveSoft,
+    maxWidth: '100%',
+  },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.live },
+  enterLive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: colors.greenDeep,
+    width: '100%',
+  },
+  iconTile: {
+    width: '100%',
+    minHeight: 100,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...cardShadow,
+  },
+  memberHeader: {
+    backgroundColor: colors.green,
+    borderRadius: 0,
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    ...cardShadow,
+  },
+  memberHeaderBleed: {
+    marginHorizontal: -16,
+    marginTop: -16,
+  },
+  headerBack: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.18)',
+  },
+  memberLogo: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerPhotoFrame: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: colors.greenDeep,
+  },
+  headerBadge: {
+    minWidth: 56,
+    maxWidth: 132,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.greenDeep,
+    backgroundColor: colors.greenDeep,
+  },
+  compactButton: {
+    minHeight: 38,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 0,
+  },
+  docChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    maxWidth: '100%',
+  },
+  voteStackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    marginTop: 10,
+    ...cardShadow,
+  },
+  tallyTrack: {
+    height: 8,
+    borderRadius: 99,
+    backgroundColor: colors.insetBg,
+    overflow: 'hidden',
+  },
+  tallyFill: { height: '100%', borderRadius: 99 },
+  cardVoteOpen: { borderWidth: 2, borderColor: colors.gold },
   button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 8 },
   field: { marginBottom: 12 },
   input: {
@@ -380,7 +1000,19 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-  badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, minWidth: 44, maxWidth: '100%' },
+  inset: {
+    backgroundColor: colors.insetBg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    marginTop: 4,
+  },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, width: '100%' },
+  actionRowTight: { gap: 6 },
+  actionCell: { flexGrow: 1, flexBasis: '46%', minWidth: 136 },
+  buttonFill: { width: '100%', alignSelf: 'stretch' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.ivory, gap: 12 },
   errorText: { textAlign: 'center' },
   modalBack: { flex: 1, backgroundColor: 'rgba(20, 24, 28, 0.45)', justifyContent: 'center', padding: 24 },
