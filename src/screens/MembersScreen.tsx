@@ -104,7 +104,7 @@ export function MembersScreen() {
             <Card key={item.id}>
               <T weight="bold">{i18n.text(item.name)}</T>
               <T color={colors.muted} size={13}>{item.code} · {i18n.fill('membersCount', { count: item.memberCount })}</T>
-              {item.offices.map((office) => (
+              {(item.offices ?? []).map((office) => (
                 <Pressable key={`${office.membershipId}-${office.office}`} onPress={() => navigation.navigate('Member', { id: office.membershipId })}>
                   <View style={{ marginTop: 8 }}><Named name={`${i18n.text(office.officeName)} · ${i18n.text(office.name)}`} photo={office.photoUrl} iso2={office.iso2} size={15} extra={office.iso2} /></View>
                 </Pressable>
@@ -164,13 +164,13 @@ export function MemberScreen({ route }: { route: { params: { id: string } } }) {
       <Card>
         <T>{i18n.text(member.biography) || i18n.t('noBiography')}</T>
       </Card>
-      {member.offices.length > 0 ? member.offices.map((office, index) => (
+      {(member.offices ?? []).length > 0 ? (member.offices ?? []).map((office, index) => (
         <Card key={`${office.code}-${index}`}>
           <T weight="semi">{i18n.text(office.name)}</T>
           <T color={colors.muted}>{i18n.text(office.body)}</T>
         </Card>
       )) : null}
-      {member.committees.map((item) => (
+      {(member.committees ?? []).map((item) => (
         <Card key={item.id}>
           <T size={13} color={colors.gold} weight="semi">{item.code}</T>
           <T weight="semi">{i18n.text(item.name)}</T>

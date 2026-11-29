@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react';
 import { Pressable } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
+import { asList } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { Notice } from '../types';
+import type { Notice, PageResult } from '../types';
 import { Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
 
 export function NotificationsScreen() {
@@ -17,7 +18,8 @@ export function NotificationsScreen() {
 
   const load = useCallback(async () => {
     try {
-      setRows(await api<Notice[]>('/notifications'));
+      const page = await api<PageResult<Notice> | Notice[]>('/notifications');
+      setRows(asList<Notice>(page));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');

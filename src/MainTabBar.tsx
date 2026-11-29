@@ -25,11 +25,6 @@ function activeTabFromState(): TabName {
   return 'Vote';
 }
 
-export function mainTabBarInset(tablet: boolean, bottomInset: number): number {
-  const barH = tablet ? 64 : 56;
-  return barH + Math.max(bottomInset, 6) + 4;
-}
-
 /** Bottom tabs stay visible on stack screens (Live, Vote detail, Settings, …). */
 export function MainTabBar() {
   const i18n = useI18n();
@@ -74,17 +69,30 @@ export function MainTabBar() {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', minHeight: barH }}>
         {(Object.keys(labels) as TabName[]).map((name) => {
           const selected = active === name;
-          const tint = selected ? colors.green : colors.muted;
+          const tint = selected ? colors.greenDeep : colors.muted;
+          const voteGlow = name === 'Vote' && Boolean(openVoteId);
           return (
             <Pressable
               key={name}
               onPress={() => go(name)}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, gap: 2 }}
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingVertical: 6,
+                paddingHorizontal: 4,
+                gap: 2,
+                marginHorizontal: 2,
+                borderRadius: 14,
+                backgroundColor: selected ? 'rgba(22, 120, 90, 0.12)' : 'transparent',
+                borderWidth: selected ? 1.5 : 0,
+                borderColor: selected ? colors.green : 'transparent',
+              }}
             >
               {name === 'Vote' ? (
-                <VoteTabIcon size={28} glow={Boolean(openVoteId)} />
+                <VoteTabIcon size={28} glow={voteGlow || selected} />
               ) : (
                 <TabBitmapIcon
                   name={name === 'Home' ? 'navMicrophone' : 'navCalendar'}
@@ -93,9 +101,9 @@ export function MainTabBar() {
               )}
               <T
                 size={tablet ? 13 : 11}
-                weight="semi"
+                weight={selected ? 'bold' : 'semi'}
                 color={tint}
-                style={{ textAlign: 'center' }}
+                style={{ textAlign: 'center', opacity: selected ? 1 : 0.85 }}
               >
                 {i18n.t(labels[name])}
               </T>

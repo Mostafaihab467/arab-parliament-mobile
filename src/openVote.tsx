@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
+import { asList } from './format';
 import { useLiveRefresh } from './live';
 import { useI18n } from './session';
 import type { HomePayload, Vote, VoteSummary } from './types';
@@ -18,7 +19,7 @@ export function OpenVoteProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const home = await api<HomePayload>('/home');
-      const waitingVote = home.waiting.find((item) => item.voteId);
+      const waitingVote = (home.waiting ?? []).find((item) => item.voteId);
       if (waitingVote?.voteId) {
         const vote = await api<Vote>(`/votes/${waitingVote.voteId}`);
         if (vote.state === 'open') {
@@ -28,7 +29,7 @@ export function OpenVoteProvider({ children }: { children: ReactNode }) {
       }
       const sessionId = home.live?.liveSessionId;
       if (sessionId) {
-        const votes = await api<VoteSummary[]>(`/sessions/${sessionId}/votes`);
+        const votes = asList<VoteSummary>(await api<VoteSummary[]>(`/sessions/${sessionId}/votes`));
         const open = votes.find((row) => row.state === 'open');
         setOpenVoteId(open?.id ?? null);
         return;

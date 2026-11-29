@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, SectionList, View } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 import { api, downloadPdfToCache, savePdfToDownloads } from '../api';
+import { asList } from '../format';
 import { PdfViewer } from '../pdf';
 import { useI18n } from '../session';
 import { colors } from '../theme';
@@ -27,11 +28,13 @@ export function DocumentsScreen() {
 
   const load = useCallback(async () => {
     try {
-      setGroups(await api<DocumentSessionGroup[]>('/documents/sessions'));
+      const groups = asList<DocumentSessionGroup>(await api<DocumentSessionGroup[]>('/documents/sessions'))
+        .map((group) => ({ ...group, documents: group.documents ?? [] }));
+      setGroups(groups);
       setError(null);
     } catch {
       try {
-        const flat = await api<DocumentRow[]>('/documents');
+        const flat = asList<DocumentRow>(await api<DocumentRow[]>('/documents'));
         setGroups(flat.length ? [{
           liveSessionId: 'all',
           meetingId: '',
@@ -57,7 +60,7 @@ export function DocumentsScreen() {
     key: group.liveSessionId,
     title: i18n.text(group.meetingTitle),
     subtitle: sessionWhen(group, i18n),
-    data: group.documents,
+    data: group.documents ?? [],
   }));
 
   return (

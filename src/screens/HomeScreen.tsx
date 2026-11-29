@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
+import { asList } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { HomePayload, NewsItem, Sitting } from '../types';
+import type { HomePayload, NewsItem, PageResult, Sitting } from '../types';
 import { Badge, Button, Card, EnterLiveCta, LivePulseBadge, Loading, SectionHeader, T, useAppNav, useContentFrame } from '../ui';
 
 export function HomeScreen() {
@@ -19,9 +20,9 @@ export function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [nextHome, nextNews] = await Promise.all([api<HomePayload>('/home'), api<NewsItem[]>('/news')]);
+      const [nextHome, nextNews] = await Promise.all([api<HomePayload>('/home'), api<PageResult<NewsItem> | NewsItem[]>('/news')]);
       setHome(nextHome);
-      setNews(nextNews);
+      setNews(asList<NewsItem>(nextNews));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
@@ -145,10 +146,10 @@ export function HomeScreen() {
         </Pressable>
       ) : null}
 
-      {home && home.decisions.length > 0 ? (
+      {(home?.decisions ?? []).length > 0 ? (
         <Card>
           <T weight="bold">{i18n.t('latestDecisions')}</T>
-          {home.decisions.map((item) => (
+          {(home?.decisions ?? []).map((item) => (
             <T key={item.id} style={{ marginTop: 8 }}>{item.number} · {i18n.text(item.title)}</T>
           ))}
         </Card>

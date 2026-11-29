@@ -7,11 +7,12 @@ import { ApiError, api, mediaUrl, uploadSpeechAudio } from '../api';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { speakingKindKey } from '../i18n';
+import { asList } from '../format';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
 import type { BreakRequest, FloorState, LiveSession, Meeting, Seat, SpeechTranscript, VoteSummary } from '../types';
-import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
+import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, VoteTallyRing, voteStateLabel } from '../ui';
 
 const VOTE_YES_BG = '#1B7A4A';
 const VOTE_NO_BG = '#C62828';
@@ -91,10 +92,10 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       }
       setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? nextMeeting?.startsAt ?? null);
       setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? nextMeeting?.endsAt ?? null);
-      setFloor(nextFloor);
-      setSeats(nextSeats);
-      setVotes(nextVotes);
-      if (nextSpeeches) setSpeeches(nextSpeeches);
+      setFloor(nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null);
+      setSeats(asList<Seat>(nextSeats));
+      setVotes(asList<VoteSummary>(nextVotes));
+      if (nextSpeeches) setSpeeches(asList<SpeechTranscript>(nextSpeeches));
       if (nextBreaks) setBreaks(nextBreaks);
       setError(null);
       for (const pending of [...unsaved.current.values()]) void upload(pending);
@@ -335,9 +336,10 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const isMember = Boolean(i18n.user?.membershipId);
   const isPresent = session.myAttendance === 'in';
   const mustRegisterAttendance = isMember && !isPresent;
-  const myActiveBreak = breaks.find((b) => b.mine && (b.status === 'requested' || b.status === 'approved')) ?? null;
-  const staffBreaks = breaks.filter((b) => b.status === 'requested' || b.status === 'approved');
-  const myQueuedRequest = floor?.queue.find((q) => q.mine && q.status === 'queued') ?? null;
+  const breakRows = breaks ?? [];
+  const myActiveBreak = breakRows.find((b) => b.mine && (b.status === 'requested' || b.status === 'approved')) ?? null;
+  const staffBreaks = breakRows.filter((b) => b.status === 'requested' || b.status === 'approved');
+  const myQueuedRequest = (floor?.queue ?? []).find((q) => q.mine && q.status === 'queued') ?? null;
 
   const sessionStatusCard = (
     <Card>
@@ -380,13 +382,14 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   );
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <MemberAppHeader
+      showBack
+      safeTop
+      bleed={false}
+      badge={headerBadge}
+    />
     <Screen>
-      <MemberAppHeader
-        showBack
-        safeTop
-        bleed={false}
-        badge={headerBadge}
-      />
       {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
 
       {floor?.floor ? (
@@ -573,10 +576,10 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         <SectionHeader
           compact
           title={i18n.t('wordQueue')}
-          trailing={floor?.queue.length ? <Badge label={i18n.n(floor.queue.length)} tone="muted" /> : undefined}
+          trailing={(floor?.queue ?? []).length ? <Badge label={i18n.n((floor?.queue ?? []).length)} tone="muted" /> : undefined}
         />
         {floor && floor.queue.length === 0 ? <T color={colors.muted} size={13}>{i18n.t('emptyQueue')}</T> : null}
-        {floor?.queue.map((item) => (
+        {(floor?.queue ?? []).map((item) => (
           <InsetPanel
             key={item.id}
             style={{
@@ -631,12 +634,31 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
           key={vote.id}
           onPress={() => navigation.navigate('Tabs', { screen: 'Vote', params: { voteId: vote.id } })}
         >
-          <Card>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {vote.state === 'open' ? <ProtoIcon name="navBallot" size={22} /> : null}
-              <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : 'gold'} />
+          <Card voteOpen={vote.state === 'open'}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {vote.state === 'open' ? (
+                <VoteTallyRing
+                  size={80}
+                  yes={vote.yesCount ?? 0}
+                  no={vote.noCount ?? 0}
+                  closesAt={vote.closesAt}
+                  openedAt={vote.openedAt}
+                  durationSeconds={vote.durationSeconds}
+                />
+              ) : null}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {vote.state === 'open' ? <ProtoIcon name="navBallot" size={22} /> : null}
+                  <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : 'gold'} />
+                </View>
+                <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(vote.question)}</T>
+                {!vote.isSecret && vote.state !== 'draft' ? (
+                  <T size={13} weight="semi" style={{ marginTop: 4 }}>
+                    {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0 })}
+                  </T>
+                ) : null}
+              </View>
             </View>
-            <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(vote.question)}</T>
           </Card>
         </Pressable>
       ))}
@@ -704,6 +726,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         />
       ) : null}
     </Screen>
+    </View>
   );
 }
 
@@ -742,7 +765,7 @@ function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
       : colors.ink;
 
   return (
-    <View style={{ width: `${100 / 11}%`, padding: 2 }}>
+    <View style={{ width: `${100 / 9.5}%`, padding: 3 }}>
       <Pressable
         onPress={onPress}
         onPressIn={() => Animated.spring(scale, { toValue: 0.9, useNativeDriver: true, speed: 40 }).start()}
@@ -750,7 +773,8 @@ function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
       >
         <Animated.View style={{
           aspectRatio: 1,
-          borderRadius: 8,
+          borderRadius: 10,
+          minHeight: 40,
           alignItems: 'center',
           justifyContent: 'center',
           transform: [{ scale }],
@@ -758,8 +782,8 @@ function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
           borderWidth: seat.mine ? 2 : 0,
           borderColor: colors.greenDeep,
         }}>
-          {seat.iso2 ? <Flag iso2={seat.iso2} height={11} /> : null}
-          <T size={8} weight="semi" color={textColor}>{seat.iso2 || seat.label}</T>
+          {seat.iso2 ? <Flag iso2={seat.iso2} height={13} /> : null}
+          <T size={9} weight="semi" color={textColor}>{seat.iso2 || seat.label}</T>
         </Animated.View>
       </Pressable>
     </View>

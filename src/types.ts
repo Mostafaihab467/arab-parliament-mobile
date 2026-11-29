@@ -78,6 +78,8 @@ export type AgendaItem = {
   documents: AgendaDocument[];
 };
 
+export type PageResult<T> = { items: T[]; page: number; pageSize: number; total: number };
+
 export type Decision = {
   id: string;
   number: string | null;
@@ -101,11 +103,15 @@ export type VoteSummary = {
   liveSessionId: string | null;
   yesCount?: number;
   noCount?: number;
+  openedAt?: string | null;
+  closesAt?: string | null;
+  durationSeconds?: number | null;
 };
 
 export type Vote = VoteSummary & {
   openedAt: string | null;
   closedAt: string | null;
+  closesAt?: string | null;
   eligibleCount: number | null;
   options: { code: string; label: I18nText; position: number }[];
   mine: { voted: boolean; optionCode: string | null };

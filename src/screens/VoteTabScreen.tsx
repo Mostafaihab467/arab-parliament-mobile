@@ -4,11 +4,12 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { RouteProp } from '@react-navigation/native';
 import { api } from '../api';
+import { asList } from '../format';
 import { useOpenVote } from '../openVote';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, TabParamList, VoteSummary } from '../types';
-import { Badge, Button, Card, ProtoIcon, Screen, SectionHeader, T, voteStateLabel } from '../ui';
+import { Badge, Button, Card, ProtoIcon, Screen, SectionHeader, T, VoteTallyRing, voteStateLabel } from '../ui';
 import { VoteScreen } from './VoteScreen';
 
 /** Bottom tab: ballot + list of all session votes (prototype). */
@@ -19,7 +20,6 @@ export function VoteTabScreen() {
   const { openVoteId, refresh } = useOpenVote();
   const [votes, setVotes] = useState<VoteSummary[]>([]);
   const [pickedId, setPickedId] = useState<string | null>(route.params?.voteId ?? null);
-
   const loadVotes = useCallback(async () => {
     try {
       const home = await api<HomePayload>('/home');
@@ -29,7 +29,7 @@ export function VoteTabScreen() {
         return;
       }
       const rows = await api<VoteSummary[]>(`/sessions/${sessionId}/votes`);
-      setVotes(rows);
+      setVotes(asList<VoteSummary>(rows));
     } catch {
       setVotes([]);
     }
@@ -74,26 +74,37 @@ export function VoteTabScreen() {
                 paddingVertical: 10,
                 borderTopWidth: 1,
                 borderTopColor: colors.line,
-                gap: 6,
+                gap: 8,
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : vote.state === 'closed' ? 'muted' : 'gold'} />
-                {vote.state === 'open' && !vote.isSecret && vote.yesCount != null ? (
-                  <T size={12} color={colors.muted}>
-                    {i18n.fill('voteTallyShort', { yes: vote.yesCount, no: vote.noCount ?? 0 })}
-                  </T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                {vote.state === 'open' ? (
+                  <VoteTallyRing
+                    size={88}
+                    yes={vote.yesCount ?? 0}
+                    no={vote.noCount ?? 0}
+                    closesAt={vote.closesAt}
+                    openedAt={vote.openedAt}
+                    durationSeconds={vote.durationSeconds}
+                  />
                 ) : null}
+                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : vote.state === 'closed' ? 'muted' : 'gold'} />
+                  </View>
+                  <T weight="semi">{i18n.text(vote.question)}</T>
+                  {!vote.isSecret && vote.state !== 'draft' ? (
+                    <T size={13} weight="semi">
+                      {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0 })}
+                    </T>
+                  ) : null}
+                </View>
               </View>
-              <T weight="semi">{i18n.text(vote.question)}</T>
             </Pressable>
           ))}
         </Card>
       ) : null}
       <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Home')} />
-      <Pressable onPress={() => { void refresh(); void loadVotes(); }} style={{ marginTop: 12, alignItems: 'center' }}>
-        <T color={colors.green} weight="semi">{i18n.t('retry')}</T>
-      </Pressable>
     </Screen>
   );
 }

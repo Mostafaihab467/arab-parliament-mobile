@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api, savePdfToDownloads } from '../api';
+import { asList } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
@@ -25,8 +26,8 @@ export function MeetingsScreen() {
         api<Meeting[]>('/meetings'),
         api<CirculatedProgramme[]>('/programmes/circulated').catch(() => [] as CirculatedProgramme[]),
       ]);
-      setRows(meetings);
-      setProgrammes(circulated);
+      setRows(asList<Meeting>(meetings));
+      setProgrammes(asList<CirculatedProgramme>(circulated));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
@@ -70,7 +71,7 @@ export function MeetingsScreen() {
               {programmes.map((prog) => (
                 <View key={prog.id} style={{ marginTop: 10 }}>
                   <T weight="semi" color={colors.gold}>{i18n.fill('programmeVersion', { no: i18n.n(prog.versionNo) })} · {i18n.t('meetings')} {i18n.n(prog.sessionNumber)}</T>
-                  {prog.meetings.map((m) => (
+                  {(prog.meetings ?? []).map((m) => (
                     <Pressable key={m.id} onPress={() => navigation.navigate('Meeting', { id: m.id })} style={{ marginTop: 6 }}>
                       <T size={14}>{i18n.text(m.bodyName)} · {i18n.text(m.title)}</T>
                       <T color={colors.muted} size={12}>{i18n.when(m.startsAt)}</T>
@@ -215,14 +216,14 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         <SectionHeader
           compact
           title={i18n.t('publishedAgenda')}
-          trailing={meeting.agenda?.items.length ? <Badge label={`${i18n.n(meeting.agenda.items.length)}`} tone="muted" /> : undefined}
+          trailing={(meeting.agenda?.items ?? []).length ? <Badge label={`${i18n.n((meeting.agenda?.items ?? []).length)}`} tone="muted" /> : undefined}
         />
-        {!meeting.agenda?.items.length ? (
+        {!(meeting.agenda?.items ?? []).length ? (
           <T color={colors.muted}>{i18n.t('noItems')}</T>
-        ) : meeting.agenda.items.map((item, index) => (
+        ) : (meeting.agenda?.items ?? []).map((item, index) => (
           <InsetPanel key={item.id} style={{ marginTop: index ? 8 : 0 }}>
             <T weight="semi" size={14}>{i18n.n(item.position)}. {i18n.text(item.title)}</T>
-            {item.documents.map((doc) => (
+            {(item.documents ?? []).map((doc) => (
               <DocChip
                 key={doc.id}
                 label={i18n.text(doc.title)}
@@ -234,7 +235,7 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
       </Card>
 
       <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('votesOnAgenda')}</T>
-      {meeting.votes.length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T> : meeting.votes.map((vote) => (
+      {(meeting.votes ?? []).length === 0 ? <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T> : (meeting.votes ?? []).map((vote) => (
         <Pressable key={vote.id} onPress={() => navigation.navigate('Vote', { id: vote.id })}>
           <Card>
             <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : 'gold'} />
@@ -243,8 +244,8 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         </Pressable>
       ))}
 
-      {meeting.decisions.length > 0 ? <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('decisions')}</T> : null}
-      {meeting.decisions.map((item) => (
+      {(meeting.decisions ?? []).length > 0 ? <T weight="bold" size={18} style={{ marginBottom: 8 }}>{i18n.t('decisions')}</T> : null}
+      {(meeting.decisions ?? []).map((item) => (
         <Card key={item.id}>
           <T weight="semi">{item.number}</T>
           <T style={{ marginTop: 4 }}>{i18n.text(item.title)}</T>

@@ -2,21 +2,12 @@ import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api } from '../api';
-import { uuid } from '../format';
+import { countdownDigits, uuid } from '../format';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Vote, VoteSummary } from '../types';
-import { Badge, Button, Card, Loading, MemberAppHeader, ProtoIcon, Screen, SectionHeader, T, TallyBar, VoteStackButton, outcomeLabel, voteStateLabel } from '../ui';
+import { Badge, Button, Card, Loading, MemberAppHeader, ProtoIcon, Screen, SectionHeader, T, TallyBar, VoteStackButton, VoteTallyRing, outcomeLabel, voteStateLabel } from '../ui';
 
-function elapsedSince(iso: string | null) {
-  if (!iso) return null;
-  const started = new Date(iso).getTime();
-  if (Number.isNaN(started)) return null;
-  const total = Math.max(0, Math.floor((Date.now() - started) / 1000));
-  const mm = String(Math.floor(total / 60)).padStart(2, '0');
-  const ss = String(total % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
-}
 
 export function VoteScreen({
   route,
@@ -66,9 +57,12 @@ export function VoteScreen({
     if (vote?.state !== 'open') return undefined;
     const tick = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(tick);
-  }, [vote?.state, vote?.openedAt]));
+  }, [vote?.state, vote?.closesAt]));
 
-  const elapsed = useMemo(() => elapsedSince(vote?.openedAt ?? null), [vote?.openedAt, clock]);
+  const countdown = useMemo(
+    () => countdownDigits(vote?.closesAt ?? null, clock),
+    [vote?.closesAt, clock],
+  );
 
   async function run(path: string, body?: unknown) {
     setBusy(true);
@@ -88,7 +82,8 @@ export function VoteScreen({
   if (!vote && !error) return <Loading />;
   if (!vote) return <Loading error={error} onRetry={() => void load()} />;
 
-  const selected = vote.options.find((option) => option.code === choice);
+  const options = vote.options ?? [];
+  const selected = options.find((option) => option.code === choice);
   const showLiveTally = vote.state === 'open' && vote.liveResults && vote.result?.tally;
   const participation =
     vote.result && vote.eligibleCount
@@ -108,22 +103,36 @@ export function VoteScreen({
       />
     ) : null}
     <Card live={vote.state === 'open'} voteOpen={vote.state === 'open'}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        {vote.state === 'open' && elapsed ? (
-          <T weight="bold" size={16} color={colors.live}>{elapsed}</T>
-        ) : (
-          <View />
-        )}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Badge label={vote.state === 'open' ? i18n.t('openVoteBadge') : voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'gold' : 'muted'} />
-          {vote.state === 'open' ? <ProtoIcon name="navBallot" size={22} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
+        {vote.state === 'open' ? (
+          <VoteTallyRing
+            yes={vote.yesCount ?? vote.result?.tally?.yes ?? 0}
+            no={vote.noCount ?? vote.result?.tally?.no ?? 0}
+            closesAt={vote.closesAt}
+            openedAt={vote.openedAt}
+            durationSeconds={vote.durationSeconds}
+          />
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Badge label={vote.state === 'open' ? i18n.t('openVoteBadge') : voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'gold' : 'muted'} />
+            {vote.state === 'open' ? <ProtoIcon name="navBallot" size={22} /> : null}
+            {vote.state === 'open' && countdown ? (
+              <T weight="bold" size={14} color={colors.live}>{i18n.fill('voteCountdown', { time: countdown })}</T>
+            ) : null}
+          </View>
+          <T weight="bold" size={15} style={{ marginTop: 10 }}>{i18n.text(vote.question)}</T>
         </View>
       </View>
-      <T weight="bold" size={15} style={{ marginTop: 10 }}>{i18n.text(vote.question)}</T>
       {vote.isSecret ? <T color={colors.muted} size={14} style={{ marginTop: 8 }}>{i18n.t('secretBallot')}</T> : null}
+      {vote.state === 'open' && !vote.isSecret ? (
+        <T color={colors.muted} size={13} style={{ marginTop: 6 }}>
+          {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0 })}
+        </T>
+      ) : null}
       {vote.eligibleCount != null ? <T color={colors.muted} size={14} style={{ marginTop: 6 }}>{i18n.fill('eligible', { count: vote.eligibleCount })}</T> : null}
       {vote.mine.voted && vote.mine.optionCode ? (
-        <T weight="semi" style={{ marginTop: 8 }}>{i18n.fill('yourVote', { choice: i18n.text(vote.options.find((option) => option.code === vote.mine.optionCode)?.label) || vote.mine.optionCode })}</T>
+        <T weight="semi" style={{ marginTop: 8 }}>{i18n.fill('yourVote', { choice: i18n.text(options.find((option) => option.code === vote.mine.optionCode)?.label) || vote.mine.optionCode })}</T>
       ) : null}
     </Card>
 
@@ -154,7 +163,7 @@ export function VoteScreen({
           </>
         ) : (
           <>
-            {vote.options.map((option) => {
+            {options.map((option) => {
               const tone = option.code === 'yes' ? 'yes' : option.code === 'no' ? 'no' : 'abstain';
               const symbol = option.code === 'yes' ? '✓' : option.code === 'no' ? '✕' : '—';
               return (
@@ -199,7 +208,7 @@ export function VoteScreen({
         </View>
         {Object.entries(vote.result!.tally!).map(([code, count]) => {
           const tone = code === 'yes' ? '#1B7A4A' : code === 'no' ? '#C62828' : '#475569';
-          const label = i18n.text(vote.options.find((option) => option.code === code)?.label) || code;
+          const label = i18n.text(options.find((option) => option.code === code)?.label) || code;
           return (
             <TallyBar
               key={code}
@@ -221,7 +230,7 @@ export function VoteScreen({
         <T size={13}>{i18n.fill('requiredMajority', { count: vote.result.required })}</T>
         {vote.result.tally ? Object.entries(vote.result.tally).map(([code, count]) => {
           const tone = code === 'yes' ? '#1B7A4A' : code === 'no' ? '#C62828' : '#475569';
-          const label = i18n.text(vote.options.find((option) => option.code === code)?.label) || code;
+          const label = i18n.text(options.find((option) => option.code === code)?.label) || code;
           return (
             <TallyBar
               key={code}
@@ -256,9 +265,9 @@ export function VoteScreen({
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <Badge label={voteStateLabel(item.state, i18n.t)} tone={item.state === 'open' ? 'green' : item.state === 'closed' ? 'muted' : 'gold'} />
-                {item.state === 'open' && !item.isSecret && item.yesCount != null ? (
-                  <T size={12} color={colors.muted}>
-                    {i18n.fill('voteTallyShort', { yes: item.yesCount, no: item.noCount ?? 0 })}
+                {!item.isSecret && item.state !== 'draft' ? (
+                  <T size={13} weight="semi">
+                    {i18n.fill('voteTallyShort', { yes: item.yesCount ?? 0, no: item.noCount ?? 0 })}
                   </T>
                 ) : null}
               </View>

@@ -35,6 +35,25 @@ export function formatWhen(value: string | null | undefined, locale: Locale, ind
   return numerals(formatted, indic);
 }
 
+export function countdownDigits(closesAt: string | null | undefined, nowMs = Date.now()): string | null {
+  if (!closesAt) return null;
+  const end = new Date(closesAt).getTime();
+  if (Number.isNaN(end)) return null;
+  const left = Math.max(0, Math.floor((end - nowMs) / 1000));
+  const m = Math.floor(left / 60);
+  const s = left % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/** Accept a raw array or a `{ items }` page so `.map` never runs on a missing list. */
+export function asList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === 'object' && Array.isArray((value as { items?: unknown }).items)) {
+    return (value as { items: T[] }).items;
+  }
+  return [];
+}
+
 export function blocksText(blocks: unknown, locale: Locale): string {
   if (blocks == null) return '';
   if (typeof blocks === 'string') return blocks;

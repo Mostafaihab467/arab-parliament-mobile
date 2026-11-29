@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { api } from '../api';
+import { asList } from '../format';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { Decision, Flag, Instrument, Locale } from '../types';
+import type { Decision, Flag, Instrument, Locale, PageResult } from '../types';
 import { Button, Card, Named, Screen, T, useAppNav } from '../ui';
 
 export function MoreScreen() {
@@ -16,11 +17,11 @@ export function MoreScreen() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void Promise.all([api<Decision[]>('/decisions'), api<Instrument[]>('/instruments'), api<Flag[]>('/flags')])
+    void Promise.all([api<PageResult<Decision>>('/decisions'), api<PageResult<Instrument>>('/instruments'), api<Flag[]>('/flags')])
       .then(([nextDecisions, nextInstruments, nextFlags]) => {
-        setDecisions(nextDecisions);
-        setInstruments(nextInstruments);
-        setFlags(nextFlags);
+        setDecisions(asList<Decision>(nextDecisions));
+        setInstruments(asList<Instrument>(nextInstruments));
+        setFlags(asList<Flag>(nextFlags));
       })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
   }, []);
