@@ -11,9 +11,9 @@ import { TabBitmapIcon, T, VoteTabIcon } from './ui';
 type TabName = keyof TabParamList;
 
 function activeTabFromState(): TabName {
-  if (!navigationRef.isReady()) return 'Vote';
+  if (!navigationRef.isReady()) return 'Home';
   const root = navigationRef.getRootState();
-  if (!root) return 'Vote';
+  if (!root) return 'Home';
   const route = root.routes[root.index] as { name: keyof RootStackParamList; state?: { routes: { name: string }[]; index: number } };
   if (route.name === 'Tabs' && route.state) {
     const tab = route.state.routes[route.state.index];
@@ -22,7 +22,7 @@ function activeTabFromState(): TabName {
   if (route.name === 'Live') return 'Home';
   if (route.name === 'Vote') return 'Vote';
   if (route.name === 'Meeting') return 'Meetings';
-  return 'Vote';
+  return 'Home';
 }
 
 /** Bottom tabs stay visible on stack screens (Live, Vote detail, Settings, …). */
@@ -32,7 +32,7 @@ export function MainTabBar() {
   const window = useWindowDimensions();
   const tablet = Math.min(window.width, window.height) >= 600;
   const { openVoteId } = useOpenVote();
-  const [active, setActive] = useState<TabName>('Vote');
+  const [active, setActive] = useState<TabName>('Home');
 
   useEffect(() => {
     const sync = () => setActive(activeTabFromState());

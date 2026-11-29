@@ -57,7 +57,7 @@ function Tabs() {
   });
   return (
     <Tab.Navigator
-      initialRouteName="Vote"
+      initialRouteName="Home"
       screenLayout={({ children }) => <TabShell>{children}</TabShell>}
       screenOptions={{
         headerShown: false,

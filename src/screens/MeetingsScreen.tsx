@@ -299,6 +299,7 @@ function AttendanceInset({ meeting, onChanged }: { meeting: MeetingDetail; onCha
   const [reason, setReason] = useState(meeting.myApology?.reason ?? '');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const closed = meeting.liveState === 'closed';
   const statusLabel =
     meeting.myAttendance === 'in'
       ? i18n.t('attendanceMarked')
@@ -307,6 +308,20 @@ function AttendanceInset({ meeting, onChanged }: { meeting: MeetingDetail; onCha
         : i18n.t('absent');
 
   const statusTone = meeting.myAttendance === 'in' ? 'green' : meeting.myApology ? 'gold' : 'muted';
+
+  if (closed) {
+    return (
+      <InsetPanel style={{ marginTop: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <T size={12} weight="bold">{i18n.t('markAttendance')}</T>
+          <Badge label={statusLabel} tone={statusTone} />
+        </View>
+        {meeting.myApology?.reason ? (
+          <T color={colors.muted} size={13} style={{ marginTop: 8 }}>{meeting.myApology.reason}</T>
+        ) : null}
+      </InsetPanel>
+    );
+  }
 
   return (
     <InsetPanel style={{ marginTop: 12 }}>

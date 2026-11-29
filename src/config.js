@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 /** Hosted API (release APK/AAB, store builds). */
 const hostedApi = 'https://edgecome-001-site47.ktempurl.com/v1';
 
-/** PC Wi-Fi IPv4 (ipconfig → Wireless LAN adapter Wi-Fi). */
+/** Dev machine on Wi‑Fi — `ipconfig` → IPv4 of your LAN adapter. */
 const devLanHost = '192.168.1.7';
 
 const PROBE_MS = 1500;
@@ -20,12 +20,7 @@ function devCandidates() {
   if (Platform.OS === 'android' && Constants.isDevice === false) {
     return ['http://10.0.2.2:4000/v1'];
   }
-  const lan = `http://${devLanHost}:4000/v1`;
-  const loopback = 'http://127.0.0.1:4000/v1';
-  // Same SSID can still return NoRouteToHost when the router isolates Wi-Fi clients.
-  // `adb reverse tcp:4000 tcp:4000` (see npm prestart / android:usb) exposes the PC API on loopback.
-  if (Platform.OS === 'android') return [loopback, lan];
-  return [lan, loopback];
+  return [`http://${devLanHost}:4000/v1`];
 }
 
 function initialBase() {
@@ -65,10 +60,7 @@ export function ensureApiBase() {
         }
         apiBaseUrl = candidates[0];
         if (__DEV__) {
-          console.warn('[api] no dev API reachable', candidates.join(' | '));
-          if (Platform.OS === 'android') {
-            console.warn('[api] USB: run "adb reverse tcp:4000 tcp:4000" or npm start (prestart sets reverse)');
-          }
+          console.warn('[api] no dev API reachable at', candidates[0], '— start the API on :4000 and set devLanHost in src/config.js');
         }
         return apiBaseUrl;
       } finally {
