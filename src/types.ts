@@ -237,6 +237,21 @@ export type BureauSeat = {
 
 export type StateRow = { iso2: string; name: I18nText; seats: number };
 
+export type DocumentSessionGroup = {
+  liveSessionId: string;
+  meetingId: string;
+  meetingTitle: I18nText;
+  sittingNo: number;
+  sessionState: string;
+  openedAt: string | null;
+  closedAt: string | null;
+  scheduledStartsAt?: string | null;
+  scheduledEndsAt?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  documents: DocumentRow[];
+};
+
 export type DocumentRow = {
   id: string;
   kind: string;

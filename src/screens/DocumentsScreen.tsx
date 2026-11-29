@@ -1,56 +1,89 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, SectionList, View } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 import { api, downloadPdfToCache, savePdfToDownloads } from '../api';
 import { PdfViewer } from '../pdf';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { DocumentDetail, DocumentRow } from '../types';
+import type { DocumentDetail, DocumentRow, DocumentSessionGroup } from '../types';
 import { Badge, Button, Card, Loading, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
+
+function sessionWhen(group: DocumentSessionGroup, i18n: ReturnType<typeof useI18n>): string {
+  const parts: string[] = [];
+  if (group.sittingNo > 0) parts.push(i18n.fill('sittingNo', { count: group.sittingNo }));
+  const when = i18n.when(group.startsAt || group.openedAt || group.scheduledStartsAt || group.closedAt);
+  if (when) parts.push(when);
+  return parts.join(' · ');
+}
 
 export function DocumentsScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
-  const [rows, setRows] = useState<DocumentRow[] | null>(null);
+  const [groups, setGroups] = useState<DocumentSessionGroup[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
-  const { frame, tablet, width } = useContentFrame();
-  const columns = tablet && width >= 900 ? 2 : 1;
+  const { frame, tablet } = useContentFrame();
 
   const load = useCallback(async () => {
     try {
-      setRows(await api<DocumentRow[]>('/documents'));
+      setGroups(await api<DocumentSessionGroup[]>('/documents/sessions'));
       setError(null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Error');
+    } catch {
+      try {
+        const flat = await api<DocumentRow[]>('/documents');
+        setGroups(flat.length ? [{
+          liveSessionId: 'all',
+          meetingId: '',
+          meetingTitle: { ar: i18n.t('documents') },
+          sittingNo: 0,
+          sessionState: 'closed',
+          openedAt: null,
+          closedAt: null,
+          documents: flat,
+        }] : []);
+        setError(null);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Error');
+      }
     }
-  }, []);
+  }, [i18n]);
 
   useEffect(() => { void load(); }, [load]);
-  if (!rows && !error) return <Loading />;
-  if (!rows) return <Loading error={error} onRetry={() => void load()} />;
+  if (!groups && !error) return <Loading />;
+  if (!groups) return <Loading error={error} onRetry={() => void load()} />;
+
+  const sections = groups.map((group) => ({
+    key: group.liveSessionId,
+    title: i18n.text(group.meetingTitle),
+    subtitle: sessionWhen(group, i18n),
+    data: group.documents,
+  }));
 
   return (
-    <FlatList
-      key={columns}
+    <SectionList
       style={{ flex: 1, backgroundColor: colors.canvas }}
-      contentContainerStyle={[{ padding: 16 }, frame]}
-      columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
-      numColumns={columns}
-      data={rows}
-      keyExtractor={(item) => item.id}
+      contentContainerStyle={[{ padding: 16, paddingBottom: 32 }, frame]}
+      sections={sections}
+      keyExtractor={(item, index) => `${item.id}-${index}`}
+      stickySectionHeadersEnabled={false}
       ListHeaderComponent={downloadNote ? <T color={colors.ok} size={13} style={{ marginBottom: 8 }}>{downloadNote}</T> : undefined}
       ListEmptyComponent={<T color={colors.muted}>{i18n.t('empty')}</T>}
+      renderSectionHeader={({ section }) => (
+        <Card style={{ marginTop: 12, marginBottom: 8, paddingVertical: 10 }} gold>
+          <T weight="bold" size={16}>{section.title}</T>
+          {section.subtitle ? <T color={colors.muted} size={13} style={{ marginTop: 4 }}>{section.subtitle}</T> : null}
+        </Card>
+      )}
       renderItem={({ item }) => (
-        <View style={{ flex: 1 }}>
+        <View style={{ marginBottom: 10, maxWidth: tablet ? 520 : undefined, alignSelf: tablet ? 'center' : undefined, width: '100%' }}>
           <Card>
             <Pressable onPress={() => navigation.navigate('Document', { id: item.id })}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <Badge label={i18n.text(item.classificationName) || String(item.level)} />
                 {item.hasFile ? <Badge label="PDF" tone="green" /> : null}
               </View>
-              <T weight="bold" style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
+              <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
               <T color={colors.muted} size={14}>{item.referenceNo} · {item.kind}</T>
             </Pressable>
             {item.hasFile ? (
