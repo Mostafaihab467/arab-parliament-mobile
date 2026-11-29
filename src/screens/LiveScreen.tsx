@@ -122,7 +122,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       }
     }
     void load();
-  });
+  }, 250);
 
   async function upload(speech: CapturedSpeech & { arabic: string | null; engine?: string }) {
     unsaved.current.set(speech.turnId, speech);
@@ -306,8 +306,6 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
 
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 4000);
-    return () => clearInterval(timer);
   }, [load]));
 
   async function act(path: string, body?: unknown) {
@@ -348,7 +346,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         <InsetPanel>
           <T size={12} color={colors.muted}>{i18n.t('sessionSchedule')}</T>
           <T weight="semi" size={14} style={{ marginTop: 4 }}>{i18n.when(meetingStartsAt)} – {i18n.when(meetingEndsAt)}</T>
-          <LiveSessionCountdown endsAt={meetingEndsAt} fill={i18n.fill} n={i18n.n} prominent />
+          <LiveSessionCountdown endsAt={meetingEndsAt} fill={i18n.fill} n={i18n.n} prominent onExpired={() => void load()} />
         </InsetPanel>
       ) : null}
       <T weight="semi" color={session.hasQuorum ? colors.ok : colors.danger} style={{ marginTop: 8 }}>
@@ -799,13 +797,36 @@ function Legend({ color, label }: { color: string; label: string }) {
   );
 }
 
-function LiveSessionCountdown({ endsAt, fill, n, prominent = false }: { endsAt?: string | null; fill: ReturnType<typeof useI18n>['fill']; n: ReturnType<typeof useI18n>['n']; prominent?: boolean }) {
+function LiveSessionCountdown({
+  endsAt,
+  fill,
+  n,
+  prominent = false,
+  onExpired,
+}: {
+  endsAt?: string | null;
+  fill: ReturnType<typeof useI18n>['fill'];
+  n: ReturnType<typeof useI18n>['n'];
+  prominent?: boolean;
+  onExpired?: () => void;
+}) {
   const [left, setLeft] = useState<number | null>(() => (endsAt ? new Date(endsAt).getTime() - Date.now() : null));
+  const expiredRef = useRef(false);
+  useEffect(() => {
+    expiredRef.current = false;
+  }, [endsAt]);
   useEffect(() => {
     if (!endsAt) return;
-    const timer = setInterval(() => setLeft(new Date(endsAt).getTime() - Date.now()), 1000);
+    const timer = setInterval(() => {
+      const next = new Date(endsAt).getTime() - Date.now();
+      setLeft(next);
+      if (next <= 0 && !expiredRef.current) {
+        expiredRef.current = true;
+        onExpired?.();
+      }
+    }, 1000);
     return () => clearInterval(timer);
-  }, [endsAt]);
+  }, [endsAt, onExpired]);
   if (!endsAt || left === null) return null;
   const time = n(formatSessionDuration(Math.abs(left)));
   const tone = left <= 0 ? colors.danger : left < 15 * 60_000 ? colors.gold : colors.ok;

@@ -27,7 +27,11 @@ export function NotificationsScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-  useLiveRefresh(i18n.token, () => { void load(); });
+  useLiveRefresh(i18n.token, (name) => {
+    if (name === 'notification.created' || name === 'hub.reconnected' || name === 'app.active') {
+      void load();
+    }
+  });
   if (!rows && !error) return <Loading />;
   if (!rows) return <Loading error={error} onRetry={() => void load()} />;
 

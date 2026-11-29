@@ -32,6 +32,7 @@ yarn-error.*
 
 # local env files
 .env*.local
+config.json
 google-services.json
 GoogleService-Info.plist
 

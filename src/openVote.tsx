@@ -42,12 +42,17 @@ export function OpenVoteProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), 4000);
-    return () => clearInterval(timer);
   }, [refresh]);
 
   useLiveRefresh(i18n.token, (name) => {
-    if (name === 'vote.opened' || name === 'vote.closed' || name === 'vote.progress' || name === 'session.changed') {
+    if (
+      name === 'vote.opened'
+      || name === 'vote.closed'
+      || name === 'vote.progress'
+      || name === 'session.changed'
+      || name === 'hub.reconnected'
+      || name === 'app.active'
+    ) {
       void refresh();
     }
   });

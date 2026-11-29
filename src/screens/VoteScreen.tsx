@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api } from '../api';
 import { uuid } from '../format';
+import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Vote, VoteSummary } from '../types';
@@ -48,9 +49,13 @@ export function VoteScreen({
 
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 3000);
-  return () => clearInterval(timer);
   }, [load]));
+
+  useLiveRefresh(i18n.token, (name) => {
+    if (name === 'vote.progress' || name === 'vote.closed' || name === 'vote.opened' || name === 'hub.reconnected' || name === 'app.active') {
+      void load();
+    }
+  });
 
   async function run(path: string, body?: unknown) {
     setBusy(true);

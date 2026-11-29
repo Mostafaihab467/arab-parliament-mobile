@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { api, apiBaseUrl, bindAuth, deviceUuid, raw } from './api';
+import { api, apiBaseUrl, bindAuth, deviceUuid, ensureApiBase, raw } from './api';
 import { stopLiveHub, warmLiveHub } from './live';
 import { startSessionAlerts, stopSessionAlerts } from './push';
 import { blocksText, fill, formatWhen, numerals, pick } from './format';
@@ -43,20 +43,22 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
   const [biometricOn, setBiometricOn] = useState(false);
   const [biometricReady, setBiometricReady] = useState(false);
   const biometricRef = useRef(false);
-  const stateRef = useRef<AuthState>({ token: null, refreshToken: null, baseUrl: apiBaseUrl });
+  const devBase = () => apiBaseUrl.replace(/\/$/, '');
+  const stateRef = useRef<AuthState>({ token: null, refreshToken: null, baseUrl: devBase() });
   const deviceRef = useRef('');
-  const [baseUrl, setBaseUrl] = useState(apiBaseUrl);
+  const [baseUrl, setBaseUrl] = useState(() => devBase());
   const [token, setToken] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
-  function remember(next: AuthState) {
-    stateRef.current = next;
-    setBaseUrl(next.baseUrl);
+  function remember(next: Omit<AuthState, 'baseUrl'> & { baseUrl?: string }) {
+    const base = devBase();
+    stateRef.current = { token: next.token, refreshToken: next.refreshToken, baseUrl: base };
+    setBaseUrl(base);
     setToken(next.token);
     setTick((value) => value + 1);
     if (next.token && next.refreshToken) {
       void warmLiveHub(next.token);
-      void startSessionAlerts(next.baseUrl, next.token, next.refreshToken);
+      void startSessionAlerts(base, next.token, next.refreshToken);
     } else {
       void stopLiveHub();
       void stopSessionAlerts();
@@ -75,7 +77,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
   useEffect(() => {
     bindAuth({
       getToken: () => stateRef.current.token,
-      getBase: () => stateRef.current.baseUrl,
+      getBase: () => devBase(),
       getDevice: () => deviceRef.current,
       refresh: async () => {
         const current = stateRef.current;
@@ -98,10 +100,11 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
     });
 
     void (async () => {
+      await ensureApiBase();
       const storedDevice = deviceUuid(await readStore('ap.device'));
       deviceRef.current = storedDevice;
       await writeStore('ap.device', storedDevice);
-      const base = apiBaseUrl.replace(/\/$/, '');
+      const base = devBase();
       stateRef.current = { token: null, refreshToken: null, baseUrl: base };
       setBaseUrl(base);
       const canBiometric = await biometricAvailable();
@@ -151,7 +154,8 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
       biometricOn,
       biometricReady,
       login: async (identifier, password) => {
-        const base = apiBaseUrl.replace(/\/$/, '');
+        await ensureApiBase();
+        const base = devBase();
         const data = await raw<{ accessToken: string; refreshToken: string; user: User }>('/auth/login', {
           method: 'POST',
           base,
@@ -183,7 +187,8 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
         if (!rawSession) return 'needs-password';
         try {
           const saved = JSON.parse(rawSession) as SavedSession;
-          const base = apiBaseUrl.replace(/\/$/, '');
+          await ensureApiBase();
+          const base = devBase();
           const me = await raw<User>('/me', { token: saved.accessToken, base, device: deviceRef.current });
           remember({ token: saved.accessToken, refreshToken: saved.refreshToken, baseUrl: base });
           setUser(me);

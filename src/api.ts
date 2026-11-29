@@ -1,6 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
 import { File, Paths, UploadType } from 'expo-file-system';
-import { apiBaseUrl } from './config';
+import { apiBaseUrl, ensureApiBase } from './config';
 import { uuid } from './format';
 
 export class ApiError extends Error {
@@ -12,8 +12,10 @@ export class ApiError extends Error {
   }
 }
 
-export { apiBaseUrl };
-export const hubUrl = apiBaseUrl.replace(/\/v1$/, '/live');
+export { apiBaseUrl, ensureApiBase };
+export function hubUrl() {
+  return apiBaseUrl.replace(/\/v1$/, '/live');
+}
 
 const REQUEST_TIMEOUT_MS = 12000;
 
@@ -91,6 +93,7 @@ export async function raw<T>(path: string, options: RequestOptions): Promise<T> 
 }
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  await ensureApiBase();
   const attempt = (token: string | null) => raw<T>(path, {
     ...options,
     token,

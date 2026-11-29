@@ -31,8 +31,6 @@ export function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 3000);
-    return () => clearInterval(timer);
   }, [load]));
 
   useLiveRefresh(i18n.token, (name) => {

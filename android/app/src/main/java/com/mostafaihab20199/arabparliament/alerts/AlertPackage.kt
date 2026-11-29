@@ -21,6 +21,17 @@ class AlertModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
     reactApplicationContext.stopService(android.content.Intent(reactApplicationContext, AlertService::class.java))
   }
 
+  /** Same path as [AlertService.appIsOpen] — JS must not write only to Expo document dir. */
+  @ReactMethod
+  fun markForeground(active: Boolean) {
+    val beat = java.io.File(reactApplicationContext.filesDir, AlertService.BEAT_FILE)
+    if (active) {
+      beat.writeText(System.currentTimeMillis().toString())
+    } else if (beat.exists()) {
+      beat.delete()
+    }
+  }
+
   @ReactMethod
   fun running(promise: com.facebook.react.bridge.Promise) {
     promise.resolve(true)

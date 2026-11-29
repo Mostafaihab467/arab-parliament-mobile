@@ -36,10 +36,12 @@ export function MeetingsScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
   }, [load]));
-  useLiveRefresh(i18n.token, () => { void load(); });
+  useLiveRefresh(i18n.token, (name) => {
+    if (name === 'session.changed' || name === 'vote.opened' || name === 'vote.closed' || name === 'hub.reconnected' || name === 'app.active') {
+      void load();
+    }
+  });
 
   if (!rows && !error) return <Loading />;
   if (!rows && error) return <Loading error={error} onRetry={() => void load()} />;
@@ -129,10 +131,12 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
 
   useFocusEffect(useCallback(() => {
     void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
   }, [load]));
-  useLiveRefresh(i18n.token, () => { void load(); });
+  useLiveRefresh(i18n.token, (name) => {
+    if (name === 'session.changed' || name === 'hub.reconnected' || name === 'app.active') {
+      void load();
+    }
+  });
   if (!meeting && !error) return <Loading />;
   if (!meeting) return <Loading error={error} onRetry={() => void load()} />;
 

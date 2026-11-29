@@ -97,6 +97,8 @@ Or USB:
 Write-Host "`n=== adb devices (after) ===" -ForegroundColor Cyan
 adb devices -l
 if ((adb devices | Select-String 'device$').Count -gt 0) {
+    adb reverse tcp:4000 tcp:4000
+    Write-Host 'API on the phone: http://127.0.0.1:4000/v1  (adb reverse tcp:4000)' -ForegroundColor Green
     Write-Host 'OK — device ready for: npm run android:usb' -ForegroundColor Green
 } else {
     Write-Host 'Still no device. Use USB cable or fix Wi-Fi ping first.' -ForegroundColor Red

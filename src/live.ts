@@ -202,15 +202,17 @@ async function ensureHub(token: string): Promise<void> {
 
   const hub = new HubConnectionBuilder()
 
-    .withUrl(hubUrl, {
+    .withUrl(hubUrl(), {
 
       accessTokenFactory: () => activeToken ?? token,
 
-      transport: HttpTransportType.LongPolling,
+      // WebSockets first; long-polling hammers the API (auth + DB on every poll).
+
+      transport: HttpTransportType.WebSockets | HttpTransportType.ServerSentEvents,
 
     })
 
-    .withAutomaticReconnect([0, 1000, 3000, 5000, 10000, 30000])
+    .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
 
     .build();
 
@@ -259,7 +261,7 @@ async function ensureHub(token: string): Promise<void> {
         lastHubErrorLog = now;
         console.warn(
           '[live] hub unreachable — is the API running on',
-          hubUrl.replace(/\/live$/, ''),
+          hubUrl().replace(/\/live$/, ''),
           offline ? '(retrying)' : error,
         );
       }
@@ -277,11 +279,21 @@ async function ensureHub(token: string): Promise<void> {
 
 
 
-export function useLiveRefresh(token: string | null, onEvent: (name?: LiveEventName, payload?: LiveEventPayload) => void) {
+export function useLiveRefresh(
+
+  token: string | null,
+
+  onEvent: (name?: LiveEventName, payload?: LiveEventPayload) => void,
+
+  debounceMs = 600,
+
+) {
 
   const saved = useRef(onEvent);
 
   saved.current = onEvent;
+
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 
 
@@ -289,7 +301,29 @@ export function useLiveRefresh(token: string | null, onEvent: (name?: LiveEventN
 
     if (!token) return;
 
-    const wrapped: Listener = (name, payload) => saved.current(name, payload);
+    const wrapped: Listener = (name, payload) => {
+
+      const run = () => saved.current(name, payload);
+
+      if (debounceMs <= 0) {
+
+        run();
+
+        return;
+
+      }
+
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+
+      debounceRef.current = setTimeout(() => {
+
+        debounceRef.current = null;
+
+        run();
+
+      }, debounceMs);
+
+    };
 
     listeners.add(wrapped);
 
@@ -299,9 +333,11 @@ export function useLiveRefresh(token: string | null, onEvent: (name?: LiveEventN
 
       listeners.delete(wrapped);
 
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+
     };
 
-  }, [token]);
+  }, [token, debounceMs]);
 
 }
 

@@ -61,6 +61,11 @@ class AlertService : Service() {
     var primed = seenFile.exists()
     while (!stopped) {
       try {
+        // Foreground app uses SignalR; polling the inbox here only wastes API/DB work.
+        if (appIsOpen()) {
+          sleep()
+          continue
+        }
         val config = readConfig()
         if (config == null) {
           stopSelf()
@@ -92,7 +97,8 @@ class AlertService : Service() {
 
   private fun sleep() {
     try {
-      Thread.sleep(5_000)
+      val ms = if (appIsOpen()) 60_000L else 5_000L
+      Thread.sleep(ms)
     } catch (_: InterruptedException) {
       stopped = true
     }
