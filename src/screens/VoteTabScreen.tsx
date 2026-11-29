@@ -9,7 +9,7 @@ import { useOpenVote } from '../openVote';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, TabParamList, VoteSummary } from '../types';
-import { Badge, Button, Card, ProtoIcon, Screen, SectionHeader, T, VoteTallyRing, voteStateLabel } from '../ui';
+import { Badge, Button, Card, ProtoIcon, Screen, SectionHeader, T, VoteTallyRing, VoteTimeLeft, voteStateLabel } from '../ui';
 import { VoteScreen } from './VoteScreen';
 
 /** Bottom tab: ballot + list of all session votes (prototype). */
@@ -93,9 +93,17 @@ export function VoteTabScreen() {
                     <Badge label={voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'green' : vote.state === 'closed' ? 'muted' : 'gold'} />
                   </View>
                   <T weight="semi">{i18n.text(vote.question)}</T>
+                  {vote.state === 'open' ? (
+                    <VoteTimeLeft
+                      closesAt={vote.closesAt}
+                      openedAt={vote.openedAt}
+                      durationSeconds={vote.durationSeconds}
+                      label={(time) => i18n.fill('voteCountdown', { time })}
+                    />
+                  ) : null}
                   {!vote.isSecret && vote.state !== 'draft' ? (
                     <T size={13} weight="semi">
-                      {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0 })}
+                      {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0, abstain: vote.abstainCount ?? 0 })}
                     </T>
                   ) : null}
                 </View>

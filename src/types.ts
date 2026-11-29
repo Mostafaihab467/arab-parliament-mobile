@@ -103,6 +103,7 @@ export type VoteSummary = {
   liveSessionId: string | null;
   yesCount?: number;
   noCount?: number;
+  abstainCount?: number;
   openedAt?: string | null;
   closesAt?: string | null;
   durationSeconds?: number | null;

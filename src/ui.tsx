@@ -478,6 +478,33 @@ export function VoteStackButton({
   );
 }
 
+/** Remaining time for an open vote, from closesAt or openedAt plus the duration. */
+export function VoteTimeLeft({
+  closesAt,
+  openedAt,
+  durationSeconds,
+  label,
+}: {
+  closesAt?: string | null;
+  openedAt?: string | null;
+  durationSeconds?: number | null;
+  label: (time: string) => string;
+}) {
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const endMs = closesAt
+    ? new Date(closesAt).getTime()
+    : openedAt && durationSeconds
+      ? new Date(openedAt).getTime() + durationSeconds * 1000
+      : NaN;
+  const time = Number.isFinite(endMs) ? countdownDigits(new Date(endMs).toISOString(), clock) : null;
+  if (!time) return null;
+  return <T weight="bold" size={16} color={colors.live}>{label(time)}</T>;
+}
+
 /** Circular vote widget: countdown in the center, yes/no on the ring (admin-style). */
 export function VoteTallyRing({
   yes,

@@ -654,7 +654,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
                 <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(vote.question)}</T>
                 {!vote.isSecret && vote.state !== 'draft' ? (
                   <T size={13} weight="semi" style={{ marginTop: 4 }}>
-                    {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0 })}
+                    {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0, abstain: vote.abstainCount ?? 0 })}
                   </T>
                 ) : null}
               </View>

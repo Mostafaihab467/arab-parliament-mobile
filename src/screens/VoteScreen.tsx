@@ -1,12 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api } from '../api';
-import { countdownDigits, uuid } from '../format';
+import { uuid } from '../format';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { Vote, VoteSummary } from '../types';
-import { Badge, Button, Card, Loading, MemberAppHeader, ProtoIcon, Screen, SectionHeader, T, TallyBar, VoteStackButton, VoteTallyRing, outcomeLabel, voteStateLabel } from '../ui';
+import { Badge, Button, Card, Loading, MemberAppHeader, ProtoIcon, Screen, SectionHeader, T, TallyBar, VoteStackButton, VoteTallyRing, VoteTimeLeft, outcomeLabel, voteStateLabel } from '../ui';
 
 
 export function VoteScreen({
@@ -30,7 +30,6 @@ export function VoteScreen({
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [key, setKey] = useState(uuid);
-  const [clock, setClock] = useState(() => Date.now());
 
   useLayoutEffect(() => {
     if (!embedded) navigation.setOptions({ headerShown: false });
@@ -52,17 +51,6 @@ export function VoteScreen({
     const timer = setInterval(() => void load(), 3000);
   return () => clearInterval(timer);
   }, [load]));
-
-  useFocusEffect(useCallback(() => {
-    if (vote?.state !== 'open') return undefined;
-    const tick = setInterval(() => setClock(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [vote?.state, vote?.closesAt]));
-
-  const countdown = useMemo(
-    () => countdownDigits(vote?.closesAt ?? null, clock),
-    [vote?.closesAt, clock],
-  );
 
   async function run(path: string, body?: unknown) {
     setBusy(true);
@@ -117,8 +105,13 @@ export function VoteScreen({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Badge label={vote.state === 'open' ? i18n.t('openVoteBadge') : voteStateLabel(vote.state, i18n.t)} tone={vote.state === 'open' ? 'gold' : 'muted'} />
             {vote.state === 'open' ? <ProtoIcon name="navBallot" size={22} /> : null}
-            {vote.state === 'open' && countdown ? (
-              <T weight="bold" size={14} color={colors.live}>{i18n.fill('voteCountdown', { time: countdown })}</T>
+            {vote.state === 'open' ? (
+              <VoteTimeLeft
+                closesAt={vote.closesAt}
+                openedAt={vote.openedAt}
+                durationSeconds={vote.durationSeconds}
+                label={(time) => i18n.fill('voteCountdown', { time })}
+              />
             ) : null}
           </View>
           <T weight="bold" size={15} style={{ marginTop: 10 }}>{i18n.text(vote.question)}</T>
@@ -127,7 +120,7 @@ export function VoteScreen({
       {vote.isSecret ? <T color={colors.muted} size={14} style={{ marginTop: 8 }}>{i18n.t('secretBallot')}</T> : null}
       {vote.state === 'open' && !vote.isSecret ? (
         <T color={colors.muted} size={13} style={{ marginTop: 6 }}>
-          {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0 })}
+          {i18n.fill('voteTallyShort', { yes: vote.yesCount ?? 0, no: vote.noCount ?? 0, abstain: vote.abstainCount ?? 0 })}
         </T>
       ) : null}
       {vote.eligibleCount != null ? <T color={colors.muted} size={14} style={{ marginTop: 6 }}>{i18n.fill('eligible', { count: vote.eligibleCount })}</T> : null}
@@ -265,9 +258,17 @@ export function VoteScreen({
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <Badge label={voteStateLabel(item.state, i18n.t)} tone={item.state === 'open' ? 'green' : item.state === 'closed' ? 'muted' : 'gold'} />
+                {item.state === 'open' ? (
+                  <VoteTimeLeft
+                    closesAt={item.closesAt}
+                    openedAt={item.openedAt}
+                    durationSeconds={item.durationSeconds}
+                    label={(time) => i18n.fill('voteCountdown', { time })}
+                  />
+                ) : null}
                 {!item.isSecret && item.state !== 'draft' ? (
                   <T size={13} weight="semi">
-                    {i18n.fill('voteTallyShort', { yes: item.yesCount ?? 0, no: item.noCount ?? 0 })}
+                    {i18n.fill('voteTallyShort', { yes: item.yesCount ?? 0, no: item.noCount ?? 0, abstain: item.abstainCount ?? 0 })}
                   </T>
                 ) : null}
               </View>
