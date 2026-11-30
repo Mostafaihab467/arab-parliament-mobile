@@ -10,6 +10,13 @@ import type { CirculatedProgramme, Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
 import { ActionCell, ActionRow, Badge, Button, Card, CompactButton, DocChip, EnterLiveCta, Field, InsetPanel, LivePulseBadge, Loading, MemberAppHeader, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
 
+function sittingKindLabel(t: (key: 'sittingRegular' | 'sittingProcedural' | 'sittingEmergency' | 'sittingHearing') => string, kind: string | null) {
+  if (kind === 'procedural') return t('sittingProcedural');
+  if (kind === 'emergency') return t('sittingEmergency');
+  if (kind === 'hearing') return t('sittingHearing');
+  return t('sittingRegular');
+}
+
 export function MeetingsScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
@@ -84,6 +91,7 @@ export function MeetingsScreen() {
             </Card>
           ) : null}
           <MeetingCalendar meetings={rows ?? []} selected={day} onSelect={setDay} />
+          <T color={colors.muted} size={12} style={{ marginTop: 8, marginBottom: 8 }}>{i18n.t('ordinaryCalendar')}</T>
         </>
       )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
@@ -106,6 +114,7 @@ export function MeetingsScreen() {
             <T weight="bold" size={17} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
             <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{i18n.text(item.body.name)}</T>
             <T color={colors.muted} size={14}>{i18n.when(item.startsAt)}{item.venueCity ? ` · ${item.venueCity}` : ''}</T>
+            <T color={colors.muted} size={12} style={{ marginTop: 4 }}>{sittingKindLabel(i18n.t, item.sittingKind)}</T>
           </Card>
         </Pressable>
         </Rise>

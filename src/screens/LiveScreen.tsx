@@ -72,12 +72,18 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const retried = useRef(new Set<string>());
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
+  const i18nRef = useRef(i18n);
+  i18nRef.current = i18n;
+  const navigationRef = useRef(navigation);
+  navigationRef.current = navigation;
 
   const leaveHall = useCallback((message?: string) => {
-    setNotice(message ? { title: i18n.t('sessionEnded'), body: message } : { title: i18n.t('sessionEnded'), body: i18n.t('leftHallAuto') });
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Tabs' }] }));
-  }, [i18n, navigation]);
+    const copy = i18nRef.current;
+    const nav = navigationRef.current;
+    setNotice(message ? { title: copy.t('sessionEnded'), body: message } : { title: copy.t('sessionEnded'), body: copy.t('leftHallAuto') });
+    if (nav.canGoBack()) nav.goBack();
+    else nav.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Tabs' }] }));
+  }, []);
 
   type LiveDeskPayload = {
     session: LiveSession;
@@ -88,64 +94,98 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     breaks: BreakRequest[];
   };
 
+  const loadInFlight = useRef<Promise<void> | null>(null);
+  const loadAgain = useRef(false);
   const load = useCallback(async () => {
-    try {
-      let nextSession: LiveSession;
-      let nextFloor: FloorState | null;
-      let nextSeats: Seat[];
-      let nextVotes: VoteSummary[];
-      let nextSpeeches: SpeechTranscript[] | null;
-      let nextBreaks: BreakRequest[] | null;
-
-      try {
-        const desk = await api<LiveDeskPayload>(`/sessions/${sessionId}/live-desk`);
-        nextSession = desk.session;
-        nextFloor = desk.floor;
-        nextSeats = asList<Seat>(desk.chamber);
-        nextVotes = asList<VoteSummary>(desk.votes);
-        nextSpeeches = asList<SpeechTranscript>(desk.transcripts);
-        nextBreaks = desk.breaks;
-      } catch {
-        nextSession = await api<LiveSession>(`/sessions/${sessionId}`);
-        const [floor, seats, voteRows, speeches, breaks] = await Promise.all([
-          api<FloorState>(`/sessions/${sessionId}/floor`),
-          api<Seat[]>(`/sessions/${sessionId}/chamber`),
-          api<VoteSummary[]>(`/sessions/${sessionId}/votes`),
-          api<SpeechTranscript[]>(`/sessions/${sessionId}/transcripts`).catch(() => null),
-          api<BreakRequest[]>(`/sessions/${sessionId}/breaks`).catch(() => null),
-        ]);
-        nextFloor = floor;
-        nextSeats = asList<Seat>(seats);
-        nextVotes = asList<VoteSummary>(voteRows);
-        nextSpeeches = speeches ? asList<SpeechTranscript>(speeches) : null;
-        nextBreaks = breaks;
-      }
-
-      setSession(nextSession);
-      const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
-      if (!staff && nextSession.state !== 'open') {
-        leaveHall(nextSession.state === 'closed' ? i18n.t('closedSitting') : i18n.t('leftHallAuto'));
-        return;
-      }
-      setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? null);
-      setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? null);
-      setFloor(nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null);
-      setSeats(asList<Seat>(nextSeats));
-      setVotes(asList<VoteSummary>(nextVotes));
-      if (nextSpeeches) setSpeeches(asList<SpeechTranscript>(nextSpeeches));
-      if (nextBreaks) setBreaks(nextBreaks);
-      setError(null);
-      for (const pending of [...unsaved.current.values()]) void upload(pending);
-    } catch (caught) {
-      if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-        leaveHall(caught.message || i18n.t('leftHallAuto'));
-        return;
-      }
-      setError(caught instanceof Error ? caught.message : 'Error');
+    if (loadInFlight.current) {
+      loadAgain.current = true;
+      return loadInFlight.current;
     }
-  }, [sessionId, i18n, leaveHall]);
+    const run = async () => {
+      const copy = i18nRef.current;
+      try {
+        let nextSession: LiveSession;
+        let nextFloor: FloorState | null;
+        let nextSeats: Seat[];
+        let nextVotes: VoteSummary[];
+        let nextSpeeches: SpeechTranscript[] | null;
+        let nextBreaks: BreakRequest[] | null;
+
+        try {
+          const desk = await api<LiveDeskPayload>(`/sessions/${sessionId}/live-desk`);
+          nextSession = desk.session;
+          nextFloor = desk.floor;
+          nextSeats = asList<Seat>(desk.chamber);
+          nextVotes = asList<VoteSummary>(desk.votes);
+          nextSpeeches = asList<SpeechTranscript>(desk.transcripts);
+          nextBreaks = desk.breaks;
+        } catch {
+          nextSession = await api<LiveSession>(`/sessions/${sessionId}`);
+          const [floor, seats, voteRows, speeches, breaks] = await Promise.all([
+            api<FloorState>(`/sessions/${sessionId}/floor`),
+            api<Seat[]>(`/sessions/${sessionId}/chamber`),
+            api<VoteSummary[]>(`/sessions/${sessionId}/votes`),
+            api<SpeechTranscript[]>(`/sessions/${sessionId}/transcripts`).catch(() => null),
+            api<BreakRequest[]>(`/sessions/${sessionId}/breaks`).catch(() => null),
+          ]);
+          nextFloor = floor;
+          nextSeats = asList<Seat>(seats);
+          nextVotes = asList<VoteSummary>(voteRows);
+          nextSpeeches = speeches ? asList<SpeechTranscript>(speeches) : null;
+          nextBreaks = breaks;
+        }
+
+        setSession(nextSession);
+        const staff = copy.can('meetings.manage') || copy.can('attendance.manage');
+        if (!staff && nextSession.state !== 'open') {
+          leaveHall(nextSession.state === 'closed' ? copy.t('closedSitting') : copy.t('leftHallAuto'));
+          return;
+        }
+        setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? null);
+        setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? null);
+        setFloor(nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null);
+        setSeats(asList<Seat>(nextSeats));
+        setVotes(asList<VoteSummary>(nextVotes));
+        if (nextSpeeches) setSpeeches(asList<SpeechTranscript>(nextSpeeches));
+        if (nextBreaks) setBreaks(nextBreaks);
+        setError(null);
+        for (const pending of [...unsaved.current.values()]) void upload(pending);
+      } catch (caught) {
+        if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+          leaveHall(caught.message || copy.t('leftHallAuto'));
+          return;
+        }
+        setError(caught instanceof Error ? caught.message : 'Error');
+      }
+    };
+    const task = run().finally(() => {
+      loadInFlight.current = null;
+      if (loadAgain.current) {
+        loadAgain.current = false;
+        void load();
+      }
+    });
+    loadInFlight.current = task;
+    return task;
+  }, [sessionId, leaveHall]);
+
+  const refreshBreaks = useCallback(async () => {
+    try {
+      const rows = await api<BreakRequest[]>(`/sessions/${sessionIdRef.current}/breaks`);
+      setBreaks(rows);
+      const away = rows.some((item) => item.mine && item.status === 'approved');
+      setSeats((list) => list.map((seat) => (seat.mine ? { ...seat, onBreak: away } : seat)));
+    } catch {
+      /* the card keeps the last list */
+    }
+  }, []);
 
   useLiveRefresh(i18n.token, (name, payload) => {
+    if (name === 'break.updated') {
+      if (payload?.liveSessionId && payload.liveSessionId !== sessionIdRef.current) return;
+      void refreshBreaks();
+      return;
+    }
     if (name === 'hub.reconnected' || name === 'app.active') {
       void load();
       return;
@@ -161,6 +201,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         return;
       }
     }
+    if (payload?.liveSessionId && payload.liveSessionId !== sessionIdRef.current) return;
     void load();
   }, 600);
 
@@ -365,7 +406,19 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     setBreakModalOpen(false);
     const reason = breakReason.trim();
     setBreakReason('');
-    await act(`/sessions/${sessionId}/breaks`, { reason: reason || null });
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api<BreakRequest>(`/sessions/${sessionId}/breaks`, {
+        method: 'POST',
+        body: { reason: reason || null },
+      });
+      setBreaks((rows) => [created, ...rows.filter((item) => item.id !== created.id)]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Error');
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!session && !error) return <Loading />;
