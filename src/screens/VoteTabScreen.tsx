@@ -4,12 +4,12 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { RouteProp } from '@react-navigation/native';
 import { api } from '../api';
-import { asList } from '../format';
+import { fetchHome, fetchSessionVotes, invalidateHomeCache, liveSessionIdFromHome } from '../homeCache';
 import { useLiveRefresh } from '../live';
 import { useOpenVote } from '../openVote';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { HomePayload, TabParamList, VoteSummary } from '../types';
+import type { TabParamList, VoteSummary } from '../types';
 import { Badge, Button, Card, ProtoIcon, Screen, SectionHeader, T, VoteTallyRing, VoteTimeLeft, voteStateLabel } from '../ui';
 import { VoteScreen } from './VoteScreen';
 
@@ -21,16 +21,15 @@ export function VoteTabScreen() {
   const { openVoteId, refresh } = useOpenVote();
   const [votes, setVotes] = useState<VoteSummary[]>([]);
   const [pickedId, setPickedId] = useState<string | null>(route.params?.voteId ?? null);
-  const loadVotes = useCallback(async () => {
+  const loadVotes = useCallback(async (forceHome = false) => {
     try {
-      const home = await api<HomePayload>('/home');
-      const sessionId = home.live?.liveSessionId;
+      const home = await fetchHome(forceHome);
+      const sessionId = liveSessionIdFromHome(home);
       if (!sessionId) {
         setVotes([]);
         return;
       }
-      const rows = await api<VoteSummary[]>(`/sessions/${sessionId}/votes`);
-      setVotes(asList<VoteSummary>(rows));
+      setVotes(await fetchSessionVotes(sessionId, forceHome));
     } catch {
       setVotes([]);
     }
@@ -44,8 +43,8 @@ export function VoteTabScreen() {
 
   useLiveRefresh(i18n.token, (name) => {
     if (name === 'session.changed' || name === 'session.ended' || name === 'vote.opened' || name === 'vote.closed' || name === 'hub.reconnected' || name === 'app.active') {
-      void refresh();
-      void loadVotes();
+      invalidateHomeCache();
+      void refresh(true).then(() => loadVotes(true));
     }
   });
 

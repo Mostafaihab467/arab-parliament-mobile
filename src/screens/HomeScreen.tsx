@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
+import { fetchHome, invalidateHomeCache } from '../homeCache';
 import { asList } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
@@ -20,7 +21,7 @@ export function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [nextHome, nextNews] = await Promise.all([api<HomePayload>('/home'), api<PageResult<NewsItem> | NewsItem[]>('/news')]);
+      const [nextHome, nextNews] = await Promise.all([fetchHome(), api<PageResult<NewsItem> | NewsItem[]>('/news')]);
       setHome(nextHome);
       setNews(asList<NewsItem>(nextNews));
       setError(null);
@@ -45,7 +46,10 @@ export function HomeScreen() {
       || name === 'hub.reconnected'
       || name === 'app.active'
       || name === 'notification.created'
-    ) void load();
+    ) {
+      invalidateHomeCache();
+      void load();
+    }
   }, 0);
 
   if (!home && !error) return <Loading />;

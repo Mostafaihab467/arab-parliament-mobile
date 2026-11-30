@@ -11,7 +11,7 @@ import { asList } from '../format';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
-import type { BreakRequest, FloorState, LiveSession, Meeting, Seat, SpeechTranscript, VoteSummary } from '../types';
+import type { BreakRequest, FloorState, LiveSession, Seat, SpeechTranscript, VoteSummary } from '../types';
 import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, VoteTallyRing, voteStateLabel } from '../ui';
 
 const VOTE_YES_BG = '#1B7A4A';
@@ -79,25 +79,56 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     else navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Tabs' }] }));
   }, [i18n, navigation]);
 
+  type LiveDeskPayload = {
+    session: LiveSession;
+    floor: FloorState;
+    chamber: Seat[];
+    votes: VoteSummary[];
+    transcripts: SpeechTranscript[];
+    breaks: BreakRequest[];
+  };
+
   const load = useCallback(async () => {
     try {
-      const nextSession = await api<LiveSession>(`/sessions/${sessionId}`);
-      const [nextMeeting, nextFloor, nextSeats, nextVotes, nextSpeeches, nextBreaks] = await Promise.all([
-        api<Meeting>(`/meetings/${nextSession.meetingId}`).catch(() => null),
-        api<FloorState>(`/sessions/${sessionId}/floor`),
-        api<Seat[]>(`/sessions/${sessionId}/chamber`),
-        api<VoteSummary[]>(`/sessions/${sessionId}/votes`),
-        api<SpeechTranscript[]>(`/sessions/${sessionId}/transcripts`).catch(() => null),
-        api<BreakRequest[]>(`/sessions/${sessionId}/breaks`).catch(() => null),
-      ]);
+      let nextSession: LiveSession;
+      let nextFloor: FloorState | null;
+      let nextSeats: Seat[];
+      let nextVotes: VoteSummary[];
+      let nextSpeeches: SpeechTranscript[] | null;
+      let nextBreaks: BreakRequest[] | null;
+
+      try {
+        const desk = await api<LiveDeskPayload>(`/sessions/${sessionId}/live-desk`);
+        nextSession = desk.session;
+        nextFloor = desk.floor;
+        nextSeats = asList<Seat>(desk.chamber);
+        nextVotes = asList<VoteSummary>(desk.votes);
+        nextSpeeches = asList<SpeechTranscript>(desk.transcripts);
+        nextBreaks = desk.breaks;
+      } catch {
+        nextSession = await api<LiveSession>(`/sessions/${sessionId}`);
+        const [floor, seats, voteRows, speeches, breaks] = await Promise.all([
+          api<FloorState>(`/sessions/${sessionId}/floor`),
+          api<Seat[]>(`/sessions/${sessionId}/chamber`),
+          api<VoteSummary[]>(`/sessions/${sessionId}/votes`),
+          api<SpeechTranscript[]>(`/sessions/${sessionId}/transcripts`).catch(() => null),
+          api<BreakRequest[]>(`/sessions/${sessionId}/breaks`).catch(() => null),
+        ]);
+        nextFloor = floor;
+        nextSeats = asList<Seat>(seats);
+        nextVotes = asList<VoteSummary>(voteRows);
+        nextSpeeches = speeches ? asList<SpeechTranscript>(speeches) : null;
+        nextBreaks = breaks;
+      }
+
       setSession(nextSession);
       const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
       if (!staff && nextSession.state !== 'open') {
         leaveHall(nextSession.state === 'closed' ? i18n.t('closedSitting') : i18n.t('leftHallAuto'));
         return;
       }
-      setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? nextMeeting?.startsAt ?? null);
-      setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? nextMeeting?.endsAt ?? null);
+      setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? null);
+      setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? null);
       setFloor(nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null);
       setSeats(asList<Seat>(nextSeats));
       setVotes(asList<VoteSummary>(nextVotes));
@@ -131,7 +162,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       }
     }
     void load();
-  }, 0);
+  }, 600);
 
   async function upload(speech: CapturedSpeech & { arabic: string | null; engine?: string }) {
     unsaved.current.set(speech.turnId, speech);

@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { api, apiBaseUrl, bindAuth, deviceUuid, ensureApiBase, raw } from './api';
 import { stopLiveHub, warmLiveHub } from './live';
 import { startSessionAlerts, stopSessionAlerts } from './push';
+import { invalidateHomeCache } from './homeCache';
 import { blocksText, fill, formatWhen, numerals, pick } from './format';
 import { t, type CopyKey } from './i18n';
 import { biometricAvailable, promptFingerprint, readStore, writeStore } from './storage';
@@ -213,6 +214,7 @@ export function SessionProvider({ children, fontsReady }: { children: ReactNode;
         return true;
       },
       logout: async () => {
+        invalidateHomeCache();
         const current = stateRef.current;
         remember({ token: null, refreshToken: null, baseUrl: current.baseUrl });
         setUser(null);
