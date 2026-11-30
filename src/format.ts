@@ -67,6 +67,29 @@ export function blocksText(blocks: unknown, locale: Locale): string {
   return '';
 }
 
+type MeetingStatusPick = {
+  liveState?: string | null;
+  status?: string;
+  statusName?: I18nText;
+  startsAt?: string | null;
+  endsAt?: string | null;
+};
+
+/** Member-facing label: live sitting state beats workflow labels like «بانتظار المحضر». */
+export function meetingStatusBadgeLabel(
+  meeting: MeetingStatusPick,
+  locale: Locale,
+  workflowLabel: (key: 'sittingClosed' | 'sittingSuspended' | 'sittingPending') => string,
+): string {
+  if (meeting.liveState === 'suspended') return workflowLabel('sittingSuspended');
+  if (meeting.liveState === 'closed') return workflowLabel('sittingClosed');
+  const end = meeting.endsAt ?? meeting.startsAt;
+  if (end && Date.parse(end) < Date.now()) return workflowLabel('sittingClosed');
+  if (meeting.liveState !== 'open' && meeting.status === 'minutes_pending') return workflowLabel('sittingClosed');
+  const name = pick(meeting.statusName, locale);
+  return name || meeting.status || workflowLabel('sittingPending');
+}
+
 export function uuid(): string {
   const cryptoRef = globalThis.crypto;
   if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();

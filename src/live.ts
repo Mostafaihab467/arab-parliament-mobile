@@ -33,6 +33,8 @@ const EVENTS = [
   'floor.ended',
 
   'session.changed',
+  'session.opened',
+  'session.ended',
 
   'vote.opened',
 
@@ -64,7 +66,11 @@ export type LiveEventPayload = {
 
 
 
-export type LiveEventName = (typeof EVENTS_WITH_NOTICE)[number] | 'hub.reconnected' | 'hub.reconnecting' | 'app.active';
+export type LiveEventName =
+  | (typeof EVENTS_WITH_NOTICE)[number]
+  | 'hub.reconnected'
+  | 'hub.reconnecting'
+  | 'app.active';
 
 
 
@@ -305,7 +311,12 @@ export function useLiveRefresh(
 
       const run = () => saved.current(name, payload);
 
-      if (debounceMs <= 0) {
+      if (
+        debounceMs <= 0
+        || name === 'session.ended'
+        || name === 'session.opened'
+        || (name === 'session.changed' && (payload?.state === 'closed' || payload?.state === 'open' || payload?.state === 'suspended'))
+      ) {
 
         run();
 

@@ -5,6 +5,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { RouteProp } from '@react-navigation/native';
 import { api } from '../api';
 import { asList } from '../format';
+import { useLiveRefresh } from '../live';
 import { useOpenVote } from '../openVote';
 import { useI18n } from '../session';
 import { colors } from '../theme';
@@ -40,6 +41,13 @@ export function VoteTabScreen() {
     void loadVotes();
     if (route.params?.voteId) setPickedId(route.params.voteId);
   }, [loadVotes, refresh, route.params?.voteId]));
+
+  useLiveRefresh(i18n.token, (name) => {
+    if (name === 'session.changed' || name === 'session.ended' || name === 'vote.opened' || name === 'vote.closed' || name === 'hub.reconnected' || name === 'app.active') {
+      void refresh();
+      void loadVotes();
+    }
+  });
 
   const activeId = pickedId ?? openVoteId;
 

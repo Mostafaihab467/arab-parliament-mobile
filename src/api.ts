@@ -49,6 +49,7 @@ export async function raw<T>(path: string, options: RequestOptions): Promise<T> 
   const url = `${options.base}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const started = __DEV__ ? Date.now() : 0;
   try {
     let response: Response;
     try {
@@ -85,6 +86,10 @@ export async function raw<T>(path: string, options: RequestOptions): Promise<T> 
     if (!response.ok) {
       const message = data?.message || `HTTP ${response.status}`;
       throw new ApiError(response.status, message);
+    }
+    if (__DEV__) {
+      const ms = Date.now() - started;
+      if (ms > 200) console.warn('[api] slow', options.method ?? 'GET', path, `${ms}ms`);
     }
     return data as T;
   } finally {

@@ -16,6 +16,7 @@ import { LiveScreen } from './src/screens/LiveScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { MeetingScreen, MeetingsScreen } from './src/screens/MeetingsScreen';
 import { MemberScreen, MembersScreen } from './src/screens/MembersScreen';
+import { MembersTabScreen } from './src/screens/MembersTabScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { VoteScreen } from './src/screens/VoteScreen';
@@ -51,7 +52,7 @@ function Tabs() {
   const tablet = Math.min(window.width, window.height) >= 600;
   const barH = tablet ? 64 : 56;
   const { openVoteId } = useOpenVote();
-  const label = (key: 'vote' | 'liveHall' | 'meetings') => ({
+  const label = (key: 'vote' | 'liveHall' | 'meetings' | 'members') => ({
     tabBarLabel: t(key),
     tabBarLabelStyle: { fontFamily: fontsReady ? 'Cairo_600SemiBold' : undefined, fontSize: tablet ? 13 : 11 },
   });
@@ -87,6 +88,11 @@ function Tabs() {
         options={{ ...label('liveHall'), tabBarIcon: ({ size }) => <TabBitmapIcon name="navMicrophone" size={size + 4} /> }}
       />
       <Tab.Screen
+        name="Members"
+        component={MembersTabScreen}
+        options={label('members')}
+      />
+      <Tab.Screen
         name="Meetings"
         component={MeetingsScreen}
         options={{ ...label('meetings'), tabBarIcon: ({ size }) => <TabBitmapIcon name="navCalendar" size={size + 4} /> }}
@@ -103,7 +109,7 @@ function InboxLink() {
   const i18n = useI18n();
   const member = Boolean(i18n.user?.membershipId) && !i18n.can('meetings.manage') && !i18n.can('attendance.manage');
   useLiveRefresh(i18n.token, (name, payload) => {
-    if (name === 'session.changed') syncLiveRoute(payload, member);
+    if (name === 'session.changed' || name === 'session.ended') syncLiveRoute(payload, member);
   });
   return null;
 }

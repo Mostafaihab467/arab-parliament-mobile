@@ -36,6 +36,8 @@ export function HomeScreen() {
   useLiveRefresh(i18n.token, (name) => {
     if (
       name === 'session.changed'
+      || name === 'session.opened'
+      || name === 'session.ended'
       || name === 'attendance.updated'
       || name === 'quorum.changed'
       || name === 'vote.opened'
@@ -44,7 +46,7 @@ export function HomeScreen() {
       || name === 'app.active'
       || name === 'notification.created'
     ) void load();
-  });
+  }, 0);
 
   if (!home && !error) return <Loading />;
   if (!home && error) return <ScrollView contentContainerStyle={{ padding: 24 }}><T color={colors.danger}>{error}</T><Button label={i18n.t('retry')} onPress={() => void load()} /></ScrollView>;
@@ -54,7 +56,11 @@ export function HomeScreen() {
   const ordered = [...(home?.sittings ?? [])].sort((a, b) => sittingOrder(a) - sittingOrder(b));
   const active = ordered.filter((sitting) => sitting.state === 'open' || sitting.state === 'suspended');
   const latestClosed = ordered.find((sitting) => sitting.state === 'closed');
-  const shown = active.length > 0 ? [...active, ...(latestClosed ? [latestClosed] : [])] : ordered.slice(0, 1);
+  const shown = active.length > 0
+    ? [...active, ...(latestClosed ? [latestClosed] : [])]
+    : ordered.length > 0
+      ? ordered.slice(0, Math.min(3, ordered.length))
+      : [];
 
   return (
     <ScrollView
@@ -62,7 +68,15 @@ export function HomeScreen() {
       contentContainerStyle={[{ padding: 16, paddingBottom: 32 }, frame]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} tintColor={colors.green} />}
     >
-      <SectionHeader title={i18n.t('meetings')} trailing={<T size={12} color={colors.muted} weight="semi">{today}</T>} />
+      <SectionHeader
+        title={i18n.t('liveHall')}
+        trailing={(
+          <Pressable onPress={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} hitSlop={8}>
+            <T size={12} color={colors.green} weight="semi">{refreshing ? i18n.t('loading') : i18n.t('retry')}</T>
+          </Pressable>
+        )}
+      />
+      <T color={colors.muted} size={12} style={{ marginBottom: 10 }}>{i18n.t('pullRefreshSittings')} · {today}</T>
 
       {shown.length > 0 ? (
         shown.map((sitting) => {
@@ -102,7 +116,13 @@ export function HomeScreen() {
             </Card>
           );
         })
-      ) : <Card><T color={colors.muted}>{i18n.t('noLive')}</T></Card>}
+      ) : (
+        <Card>
+          <T color={colors.muted}>{i18n.t('noLive')}</T>
+          <T color={colors.muted} size={13} style={{ marginTop: 8 }}>{i18n.t('pullRefreshSittings')}</T>
+          <Button label={i18n.t('retry')} kind="ghost" noMargin onPress={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} />
+        </Card>
+      )}
 
       {actions.length > 0 ? (
         <Card>

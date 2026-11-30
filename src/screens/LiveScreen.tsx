@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Modal, NativeModules, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Modal, NativeModules, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,7 +33,13 @@ const speechAudio: SpeechAudioNative | undefined = NativeModules.SpeechAudio;
 export function LiveScreen({ route }: { route: { params: { sessionId: string } } }) {
   const i18n = useI18n();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const { tablet } = useContentFrame();
+  const seatGap = tablet ? 8 : 10;
+  const seatCols = tablet ? 8 : 5;
+  const gridPad = 16 * 2 + 18 * 2;
+  const gridInner = window.width - insets.left - insets.right - gridPad;
+  const seatSize = Math.max(44, Math.floor((gridInner - seatGap * (seatCols - 1)) / seatCols));
   const canManageFloor = i18n.can('speaking.manage') || i18n.can('meetings.manage');
   const canManageBreaks = canManageFloor || i18n.can('attendance.manage');
   const navigation = useAppNav();
@@ -113,16 +119,19 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       void load();
       return;
     }
-    if (name === 'session.changed') {
+    const ended =
+      (name === 'session.ended')
+      || (name === 'session.changed' && payload?.state === 'closed');
+    if (ended) {
       const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
       const mine = payload?.liveSessionId === sessionIdRef.current;
-      if (!staff && mine && payload?.state === 'closed') {
-        leaveHall(i18n.t('leftHallAuto'));
+      if (!staff && mine) {
+        leaveHall(i18n.t('sessionEnded'));
         return;
       }
     }
     void load();
-  }, 250);
+  }, 0);
 
   async function upload(speech: CapturedSpeech & { arabic: string | null; engine?: string }) {
     unsaved.current.set(speech.turnId, speech);
@@ -363,13 +372,14 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
             <View style={{ backgroundColor: '#FEF3C7', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BREAK_BG }}>
               <T weight="semi" color="#92400E">{i18n.t('breakApproved')}</T>
               {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
+              {myActiveBreak.maxMinutes ? <T size={13} color="#92400E" style={{ marginTop: 2 }}>{i18n.fill('breakMax', { minutes: myActiveBreak.maxMinutes })}</T> : null}
               <Button label={i18n.t('returnFromBreak')} onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)} disabled={busy} />
             </View>
           ) : myActiveBreak?.status === 'requested' ? (
             <View style={{ backgroundColor: colors.goldSoft, borderRadius: 12, padding: 12 }}>
               <T weight="semi" color={colors.greenDeep}>{i18n.t('breakPending')}</T>
               {myActiveBreak.reason ? <T size={13} color={colors.muted} style={{ marginTop: 2 }}>{myActiveBreak.reason}</T> : null}
-              <Button label={i18n.t('returnFromBreak')} kind="ghost" onPress={() => void act(`/breaks/${myActiveBreak.id}/return`)} disabled={busy} />
+              <Button label={i18n.t('cancelBreak')} kind="ghost" onPress={() => void act(`/breaks/${myActiveBreak.id}/cancel`)} disabled={busy} />
             </View>
           ) : (
             <Button label={i18n.t('requestBreak')} kind="ghost" onPress={() => setBreakModalOpen(true)} disabled={busy} />
@@ -604,7 +614,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
             </View>
             {item.status === 'queued' && (canManageFloor || item.mine) ? (
               <ActionRow>
-                {canManageFloor && !floor.floor ? (
+                {canManageFloor && !floor?.floor ? (
                   <ActionCell>
                     <Button label={i18n.t('grantFloor')} fill noMargin disabled={busy} onPress={() => void act(`/speaking-requests/${item.id}/grant`)} />
                   </ActionCell>
@@ -671,9 +681,9 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         <Legend color={colors.gold} label={i18n.t('speaking')} />
         <Legend color={BREAK_BG} label={i18n.t('onBreak')} />
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', direction: 'ltr' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', direction: 'ltr', gap: seatGap }}>
         {seats.map((seat) => (
-          <SeatDot key={seat.label} seat={seat} onPress={() => setSelected(seat)} />
+          <SeatDot key={seat.label} seat={seat} size={seatSize} onPress={() => setSelected(seat)} />
         ))}
       </View>
       </Card>
@@ -728,7 +738,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   );
 }
 
-function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
+function SeatDot({ seat, size, onPress }: { seat: Seat; size: number; onPress: () => void }) {
   const scale = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!seat.speaking) {
@@ -762,29 +772,32 @@ function SeatDot({ seat, onPress }: { seat: Seat; onPress: () => void }) {
       ? colors.greenDeep
       : colors.ink;
 
+  const flagH = Math.max(11, Math.round(size * 0.28));
+  const labelSize = size < 50 ? 8 : 9;
+
   return (
-    <View style={{ width: `${100 / 9.5}%`, padding: 3 }}>
-      <Pressable
-        onPress={onPress}
-        onPressIn={() => Animated.spring(scale, { toValue: 0.9, useNativeDriver: true, speed: 40 }).start()}
-        onPressOut={() => Animated.spring(scale, { toValue: seat.speaking ? 1.04 : 1, useNativeDriver: true, speed: 40 }).start()}
-      >
-        <Animated.View style={{
-          aspectRatio: 1,
-          borderRadius: 10,
-          minHeight: 40,
-          alignItems: 'center',
-          justifyContent: 'center',
-          transform: [{ scale }],
-          backgroundColor,
-          borderWidth: seat.mine ? 2 : 0,
-          borderColor: colors.greenDeep,
-        }}>
-          {seat.iso2 ? <Flag iso2={seat.iso2} height={13} /> : null}
-          <T size={9} weight="semi" color={textColor}>{seat.iso2 || seat.label}</T>
-        </Animated.View>
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => Animated.spring(scale, { toValue: 0.9, useNativeDriver: true, speed: 40 }).start()}
+      onPressOut={() => Animated.spring(scale, { toValue: seat.speaking ? 1.04 : 1, useNativeDriver: true, speed: 40 }).start()}
+      style={{ width: size, height: size }}
+    >
+      <Animated.View style={{
+        width: size,
+        height: size,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 2,
+        transform: [{ scale }],
+        backgroundColor,
+        borderWidth: seat.mine ? 2 : 0,
+        borderColor: colors.greenDeep,
+      }}>
+        {seat.iso2 ? <Flag iso2={seat.iso2} height={flagH} /> : null}
+        <T size={labelSize} weight="semi" color={textColor}>{seat.iso2 || seat.label}</T>
+      </Animated.View>
+    </Pressable>
   );
 }
 

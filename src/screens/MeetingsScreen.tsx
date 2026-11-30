@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { api, savePdfToDownloads } from '../api';
-import { asList } from '../format';
+import { asList, meetingStatusBadgeLabel } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
@@ -38,7 +38,7 @@ export function MeetingsScreen() {
     void load();
   }, [load]));
   useLiveRefresh(i18n.token, (name) => {
-    if (name === 'session.changed' || name === 'vote.opened' || name === 'vote.closed' || name === 'hub.reconnected' || name === 'app.active') {
+    if (name === 'session.changed' || name === 'session.ended' || name === 'vote.opened' || name === 'vote.closed' || name === 'hub.reconnected' || name === 'app.active') {
       void load();
     }
   });
@@ -93,8 +93,14 @@ export function MeetingsScreen() {
         <Pressable onPress={() => navigation.navigate('Meeting', { id: item.id })}>
           <Card live={item.liveState === 'open'}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-              {item.liveState === 'open' ? <LivePulseBadge label={i18n.t('liveNow')} /> : <Badge label={i18n.text(item.statusName) || item.status} tone="muted" />}
-              {item.liveState === 'suspended' ? <Badge label={i18n.t('sittingSuspended')} tone="gold" /> : null}
+              {item.liveState === 'open' ? (
+                <LivePulseBadge label={i18n.t('liveNow')} />
+              ) : (
+                <Badge
+                  label={meetingStatusBadgeLabel(item, i18n.locale, i18n.t)}
+                  tone={item.liveState === 'suspended' ? 'gold' : item.liveState === 'closed' ? 'muted' : 'muted'}
+                />
+              )}
               <T color={colors.muted} size={12} style={{ flexShrink: 1 }}>{item.venueCity ?? ''}</T>
             </View>
             <T weight="bold" size={17} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
@@ -133,7 +139,7 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
     void load();
   }, [load]));
   useLiveRefresh(i18n.token, (name) => {
-    if (name === 'session.changed' || name === 'hub.reconnected' || name === 'app.active') {
+    if (name === 'session.changed' || name === 'session.ended' || name === 'hub.reconnected' || name === 'app.active') {
       void load();
     }
   });
@@ -153,7 +159,11 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
       <Rise>
       <Card live={meeting.liveState === 'open'}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-          {meeting.liveState === 'open' ? <LivePulseBadge label={i18n.t('liveNow')} /> : <Badge label={i18n.text(meeting.statusName)} tone="muted" />}
+          {meeting.liveState === 'open' ? (
+            <LivePulseBadge label={i18n.t('liveNow')} />
+          ) : (
+            <Badge label={meetingStatusBadgeLabel(meeting, i18n.locale, i18n.t)} tone="muted" />
+          )}
           <T color={colors.muted} size={12} weight="semi" style={{ flexShrink: 1 }}>
             {i18n.text(meeting.venueName)}{meeting.venueCity ? ` · ${meeting.venueCity}` : ''}
           </T>

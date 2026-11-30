@@ -332,10 +332,11 @@ export type BreakRequest = {
   photoUrl?: string | null;
   iso2: string | null;
   reason: string | null;
-  status: 'requested' | 'approved' | 'declined' | 'returned';
+  status: 'requested' | 'approved' | 'declined' | 'returned' | 'cancelled';
   requestedAt: string;
   decidedAt: string | null;
   returnedAt: string | null;
+  maxMinutes?: number | null;
   mine: boolean;
 };
 
@@ -419,4 +420,5 @@ export type TabParamList = {
   Vote: { voteId?: string } | undefined;
   Home: undefined;
   Meetings: undefined;
+  Members: undefined;
 };
