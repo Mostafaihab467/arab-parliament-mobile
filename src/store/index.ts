@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, type TypedUseSelectorHook } from 'react-redux';
+import { catalogReducer } from './catalogSlice';
 import { openVoteReducer } from './openVoteSlice';
 import { sessionReducer } from './sessionSlice';
 import { themeReducer } from './themeSlice';
@@ -9,6 +10,7 @@ export const store = configureStore({
     session: sessionReducer,
     theme: themeReducer,
     openVote: openVoteReducer,
+    catalog: catalogReducer,
   },
 });
 

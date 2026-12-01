@@ -1,12 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { api } from './api';
+import { fetchHome } from './homeCache';
 import { useI18n } from './session';
+import { useAppSelector } from './store';
 import { colors } from './theme';
 import { useTheme } from './themeMode';
-import type { HomePayload } from './types';
 import { MemberAppHeader, T, useAppNav } from './ui';
 
 /** Persistent prototype header on every bottom tab + themed safe-area background. */
@@ -14,14 +14,12 @@ export function TabShell({ children }: { children: React.ReactNode }) {
   useTheme();
   const i18n = useI18n();
   const navigation = useAppNav();
-  const [unread, setUnread] = useState(0);
+  const unread = useAppSelector((state) => state.catalog.home?.unread ?? 0);
   const badge = i18n.text(i18n.user?.state?.name) || undefined;
 
   useFocusEffect(
     useCallback(() => {
-      void api<HomePayload>('/home')
-        .then((home) => setUnread(home.unread ?? 0))
-        .catch(() => undefined);
+      void fetchHome().catch(() => undefined);
     }, []),
   );
 

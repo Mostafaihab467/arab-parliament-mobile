@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Modal,
@@ -81,7 +80,7 @@ export function PdfPage({
           </View>
         ) : (
           <View style={styles.pageCenter}>
-            <ActivityIndicator color={colors.green} />
+            <View style={{ width: '70%', height: 12, borderRadius: 6, backgroundColor: colors.line }} />
           </View>
         )}
         {watermark ? (

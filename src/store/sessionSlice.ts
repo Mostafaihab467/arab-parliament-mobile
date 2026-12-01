@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { api, apiBaseUrl, deviceUuid, ensureApiBase, raw } from '../api';
 import { invalidateHomeCache } from '../homeCache';
+import { emitCatalogClear } from './catalogBridge';
 import { stopLiveHub, warmLiveHub } from '../live';
 import { startSessionAlerts, stopSessionAlerts } from '../push';
 import { biometricAvailable, promptFingerprint, readStore, writeStore } from '../storage';
@@ -151,6 +152,7 @@ export const disableBiometric = createAsyncThunk('session/disableBiometric', asy
 
 export const logout = createAsyncThunk('session/logout', async () => {
   invalidateHomeCache();
+  emitCatalogClear();
   const current = { token: sessionBridge.token, baseUrl: sessionBridge.baseUrl };
   publish({ token: null, refreshToken: null });
   await writeStore('ap.session', null);

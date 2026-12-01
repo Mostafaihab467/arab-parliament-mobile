@@ -7,6 +7,8 @@ import { fetchHome, invalidateHomeCache } from '../homeCache';
 import { asList } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { homeFailed, newsSaved } from '../store/catalogSlice';
 import { colors } from '../theme';
 import type { HomePayload, NewsItem, PageResult, Sitting } from '../types';
 import { HallHeroBanner } from '../HallHeroBanner';
@@ -16,22 +18,24 @@ import { Badge, Button, Card, EnterLiveCta, Loading, SectionHeader, T, useAppNav
 export function HomeScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
-  const [home, setHome] = useState<HomePayload | null>(null);
-  const [news, setNews] = useState<NewsItem[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+  const home = useAppSelector((state) => state.catalog.home);
+  const news = useAppSelector((state) => state.catalog.news);
+  const error = useAppSelector((state) => state.catalog.homeError);
   const [refreshing, setRefreshing] = useState(false);
   const { frame } = useContentFrame();
 
   const load = useCallback(async () => {
     try {
-      const [nextHome, nextNews] = await Promise.all([fetchHome(), api<PageResult<NewsItem> | NewsItem[]>('/news')]);
-      setHome(nextHome);
-      setNews(asList<NewsItem>(nextNews));
-      setError(null);
+      const [, nextNews] = await Promise.all([
+        fetchHome(),
+        api<PageResult<NewsItem> | NewsItem[]>('/news'),
+      ]);
+      dispatch(newsSaved(asList<NewsItem>(nextNews)));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Error');
+      dispatch(homeFailed(caught instanceof Error ? caught.message : 'Error'));
     }
-  }, []);
+  }, [dispatch]);
 
   useFocusEffect(useCallback(() => {
     void load();
@@ -55,8 +59,7 @@ export function HomeScreen() {
     }
   }, 0);
 
-  if (!home && !error) return <Loading />;
-  if (!home && error) return <ScrollView contentContainerStyle={{ padding: 24 }}><T color={colors.danger}>{error}</T><Button label={i18n.t('retry')} onPress={() => void load()} /></ScrollView>;
+  if (!home) return <Loading error={error} onRetry={() => void load()} />;
 
   const today = new Date().toLocaleDateString(i18n.locale === 'ar' ? 'ar' : i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const actions = (home?.waiting ?? []).filter((item) => item.kind !== 'attendance' && item.kind !== 'notifications');

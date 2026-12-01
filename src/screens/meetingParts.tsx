@@ -79,6 +79,11 @@ export function clockLabel(value: string | null) {
   return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }).format(date);
 }
 
+export function sittingKindOf(kind: string | null | undefined) {
+  if (kind === 'procedural' || kind === 'emergency' || kind === 'hearing') return kind;
+  return 'regular';
+}
+
 export function sittingRank(item: { liveState: string | null; invited?: boolean }) {
   if (item.liveState === 'open' && item.invited) return 0;
   if (item.liveState === 'open') return 1;

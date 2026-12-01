@@ -1,10 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { Pressable } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { asList } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { noticesFailed, noticesSaved } from '../store/catalogSlice';
 import { colors } from '../theme';
 import type { Notice, PageResult } from '../types';
 import { Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
@@ -12,19 +14,19 @@ import { Card, Loading, Screen, T, useAppNav, useHeader } from '../ui';
 export function NotificationsScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
-  const [rows, setRows] = useState<Notice[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+  const rows = useAppSelector((state) => state.catalog.notices);
+  const error = useAppSelector((state) => state.catalog.noticesError);
   useHeader(i18n.t('notifications'));
 
   const load = useCallback(async () => {
     try {
       const page = await api<PageResult<Notice> | Notice[]>('/notifications');
-      setRows(asList<Notice>(page));
-      setError(null);
+      dispatch(noticesSaved(asList<Notice>(page)));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Error');
+      dispatch(noticesFailed(caught instanceof Error ? caught.message : 'Error'));
     }
-  }, []);
+  }, [dispatch]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   useLiveRefresh(i18n.token, (name) => {
@@ -32,7 +34,6 @@ export function NotificationsScreen() {
       void load();
     }
   });
-  if (!rows && !error) return <Loading />;
   if (!rows) return <Loading error={error} onRetry={() => void load()} />;
 
   return (

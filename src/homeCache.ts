@@ -1,5 +1,6 @@
 import { api } from './api';
 import { asList } from './format';
+import { emitHome, emitVotes } from './store/catalogBridge';
 import type { HomePayload, VoteSummary } from './types';
 
 const TTL_MS = 2500;
@@ -39,6 +40,7 @@ export async function fetchHome(force = false): Promise<HomePayload> {
       cached = data;
       cachedAt = Date.now();
       homeInFlight = null;
+      emitHome(data);
       return data;
     })
     .catch((error) => {
@@ -62,6 +64,7 @@ export async function fetchSessionVotes(sessionId: string, force = false): Promi
       const list = asList<VoteSummary>(rows);
       votesCache.set(sessionId, { at: Date.now(), rows: list });
       votesInFlight.delete(sessionId);
+      emitVotes(sessionId, list);
       return list;
     })
     .catch((error) => {

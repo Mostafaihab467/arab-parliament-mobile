@@ -3,7 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Text, useWindowDimensions, View } from 'react-native';
 import { useLiveRefresh } from './src/live';
 import { syncLiveRoute } from './src/liveNavigation';
 import { markAlertsClosed, markAlertsOpen, navigationRef, registerPush, useNotificationOpen } from './src/push';
@@ -28,7 +28,10 @@ import { TabShell } from './src/TabShell';
 import { OpenVoteProvider, useOpenVote } from './src/openVote';
 import { TabBitmapIcon, VoteTabIcon } from './src/ui';
 import { Provider } from 'react-redux';
-import { store } from './src/store';
+import { store, useAppDispatch } from './src/store';
+import { bindCatalog } from './src/store/catalogBridge';
+import { catalogCleared, homeSaved, sessionVotesSaved } from './src/store/catalogSlice';
+import { PlaceholderScreen } from './src/ui';
 import { colors } from './src/theme';
 import { ThemeProvider, useTheme } from './src/themeMode';
 import type { RootStackParamList, TabParamList } from './src/types';
@@ -159,8 +162,8 @@ function Root() {
   }, [user]);
   if (!ready) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.canvas, padding: 24 }}>
-        <ActivityIndicator color={colors.green} />
+      <View style={{ flex: 1, backgroundColor: colors.canvas, justifyContent: 'center' }}>
+        <PlaceholderScreen />
         {__DEV__ ? <Text style={{ marginTop: 12, color: colors.muted, textAlign: 'center' }}>{apiBaseUrl}</Text> : null}
       </View>
     );
@@ -228,12 +231,25 @@ function AppFrame({ splashDone, loaded, onDone }: { splashDone: boolean; loaded:
   );
 }
 
+function CatalogBind({ children }: { children: ReactNode }) {
+  const dispatch = useAppDispatch();
+  useEffect(() => {
+    bindCatalog({
+      home: (home) => dispatch(homeSaved(home)),
+      votes: (sessionId, rows) => dispatch(sessionVotesSaved({ sessionId, rows })),
+      clear: () => dispatch(catalogCleared()),
+    });
+  }, [dispatch]);
+  return children;
+}
+
 export default function App() {
   const [loaded, error] = useFonts({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = useCallback(() => setSplashDone(true), []);
   return (
     <Provider store={store}>
+    <CatalogBind>
     <ThemeProvider>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SessionProvider fontsReady={loaded}>
@@ -241,6 +257,7 @@ export default function App() {
         </SessionProvider>
       </SafeAreaProvider>
     </ThemeProvider>
+    </CatalogBind>
     </Provider>
   );
 }

@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
@@ -9,7 +9,7 @@ import { colors } from '../theme';
 import type { BreakRequest, RootStackParamList } from '../types';
 import { HallHeroBanner } from '../HallHeroBanner';
 import { hallImageSource } from '../hallImagery';
-import { Loading, MemberAppHeader, Screen, useAppNav, useContentFrame } from '../ui';
+import { Loading, MemberAppHeader, PlaceholderScreen, Screen, useAppNav, useContentFrame } from '../ui';
 import { LiveSeatColumn } from './live/LiveSeatColumn';
 import { LiveStatusCard } from './live/LiveStatusCard';
 import { LiveTalkColumn } from './live/LiveTalkColumn';
@@ -45,15 +45,25 @@ export function LiveScreen({ route }: { route: { params: RootStackParamList['Liv
   const {
     session, meetingEndsAt, meetingStartsAt, hallVenue, floor, seats, votes, breaks, setBreaks,
     error, setError, notice, setNotice, busy, setBusy, selected, setSelected, speeches,
-    speechNotice, talkOpen, setTalkOpen, breakModalOpen, setBreakModalOpen, breakReason, setBreakReason, load,
+    speechNotice, talkOpen, setTalkOpen, breakModalOpen, setBreakModalOpen, breakReason, setBreakReason,
+    load, refreshFloor, noteOwnFloorRequest,
   } = desk;
 
   async function act(path: string, body?: unknown) {
     setBusy(true);
     setError(null);
+    const queueWrite = path.endsWith('/speaking-requests') || path.endsWith('/withdraw');
     try {
-      await api(path, { method: 'POST', body });
-      await load();
+      const created = await api<{ id?: string }>(path, { method: 'POST', body });
+      if (queueWrite) {
+        const parts = path.split('/').filter(Boolean);
+        const marker = parts.indexOf('speaking-requests');
+        const requestId = created?.id ?? (marker >= 0 ? parts[marker + 1] : undefined);
+        if (requestId) noteOwnFloorRequest(requestId);
+        await refreshFloor();
+      } else {
+        await load();
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
     } finally {
@@ -100,28 +110,19 @@ export function LiveScreen({ route }: { route: { params: RootStackParamList['Liv
     />
   );
 
-  if (!session) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-        <MemberAppHeader showBack safeTop bleed={false} badge={headerBadge} />
-        <Screen>
-          {hallHero}
-          {error ? <Loading error={error} onRetry={() => void load()} /> : <ActivityIndicator color={colors.green} style={{ marginTop: 24 }} />}
-        </Screen>
-      </View>
-    );
-  }
-
   const isMember = Boolean(i18n.user?.membershipId);
-  const isPresent = session.myAttendance === 'in';
-  const needsAttendance = mustRegisterAttendance(i18n.user, session.myAttendance);
+  const isPresent = session?.myAttendance === 'in';
+  const needsAttendance = session ? mustRegisterAttendance(i18n.user, session.myAttendance) : false;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <MemberAppHeader showBack safeTop bleed={false} badge={headerBadge} />
       <Screen>
+        {hallHero}
+        {session ? (
+        <>
         <LiveTalkColumn
-          hallHero={hallHero}
+          hallHero={null}
           error={error}
           floor={floor}
           i18n={i18n}
@@ -178,6 +179,8 @@ export function LiveScreen({ route }: { route: { params: RootStackParamList['Liv
           notice={notice}
           setNotice={setNotice}
         />
+        </>
+        ) : error ? <Loading error={error} onRetry={() => void load()} /> : <PlaceholderScreen />}
       </Screen>
     </View>
   );

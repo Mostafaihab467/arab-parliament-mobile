@@ -8,6 +8,8 @@ import type { useAppNav } from '../../ui';
 import type { useI18n } from '../../session';
 import type { BreakRequest, FloorState, LiveSession, MeetingDetail, Seat, SpeechTranscript, VoteSummary } from '../../types';
 import type { CapturedSpeech } from '../../speech';
+import { store } from '../../store';
+import { deskSaved } from '../../store/catalogSlice';
 
 export type PendingSpeech = CapturedSpeech & { arabic: string | null; engine?: string };
 
@@ -17,19 +19,20 @@ export function useLiveDesk(
   navigation: ReturnType<typeof useAppNav>,
 ) {
   const uploadRef = useRef<(speech: PendingSpeech) => Promise<boolean>>(async () => false);
-  const [session, setSession] = useState<LiveSession | null>(null);
-  const [meetingEndsAt, setMeetingEndsAt] = useState<string | null>(null);
-  const [meetingStartsAt, setMeetingStartsAt] = useState<string | null>(null);
-  const [hallVenue, setHallVenue] = useState<string | null>(null);
-  const [floor, setFloor] = useState<FloorState | null>(null);
-  const [seats, setSeats] = useState<Seat[]>([]);
-  const [votes, setVotes] = useState<VoteSummary[]>([]);
-  const [breaks, setBreaks] = useState<BreakRequest[]>([]);
+  const kept = store.getState().catalog.desks[sessionId];
+  const [session, setSession] = useState<LiveSession | null>(kept?.session ?? null);
+  const [meetingEndsAt, setMeetingEndsAt] = useState<string | null>(kept?.meetingEndsAt ?? null);
+  const [meetingStartsAt, setMeetingStartsAt] = useState<string | null>(kept?.meetingStartsAt ?? null);
+  const [hallVenue, setHallVenue] = useState<string | null>(kept?.hallVenue ?? null);
+  const [floor, setFloor] = useState<FloorState | null>(kept?.floor ?? null);
+  const [seats, setSeats] = useState<Seat[]>(kept?.seats ?? []);
+  const [votes, setVotes] = useState<VoteSummary[]>(kept?.votes ?? []);
+  const [breaks, setBreaks] = useState<BreakRequest[]>(kept?.breaks ?? []);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Seat | null>(null);
-  const [speeches, setSpeeches] = useState<SpeechTranscript[]>([]);
+  const [speeches, setSpeeches] = useState<SpeechTranscript[]>(kept?.speeches ?? []);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   const [talkOpen, setTalkOpen] = useState(false);
   const [breakModalOpen, setBreakModalOpen] = useState(false);
@@ -106,16 +109,41 @@ export function useLiveDesk(
           leaveHall(nextSession.state === 'closed' ? copy.t('closedSitting') : copy.t('leftHallAuto'));
           return;
         }
-        setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? null);
-        setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? null);
-        void api<MeetingDetail>(`/meetings/${nextSession.meetingId}`)
-          .then((meeting) => setHallVenue(i18nRef.current.text(meeting.venueName)))
-          .catch(() => setHallVenue(null));
-        setFloor(nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null);
-        setSeats(asList<Seat>(nextSeats));
-        setVotes(asList<VoteSummary>(nextVotes));
-        if (nextSpeeches) setSpeeches(asList<SpeechTranscript>(nextSpeeches));
+        const startsAt = nextSession.startsAt ?? nextSession.scheduledStartsAt ?? null;
+        const endsAt = nextSession.endsAt ?? nextSession.scheduledEndsAt ?? null;
+        const nextFloorState = nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null;
+        const nextSeatRows = asList<Seat>(nextSeats);
+        const nextVoteRows = asList<VoteSummary>(nextVotes);
+        const nextSpeechRows = nextSpeeches ? asList<SpeechTranscript>(nextSpeeches) : null;
+        setMeetingStartsAt(startsAt);
+        setMeetingEndsAt(endsAt);
+        setFloor(nextFloorState);
+        setSeats(nextSeatRows);
+        setVotes(nextVoteRows);
+        if (nextSpeechRows) setSpeeches(nextSpeechRows);
         if (nextBreaks) setBreaks(nextBreaks);
+        store.dispatch(deskSaved({
+          id: sessionId,
+          desk: {
+            session: nextSession,
+            meetingStartsAt: startsAt,
+            meetingEndsAt: endsAt,
+            hallVenue: store.getState().catalog.desks[sessionId]?.hallVenue ?? null,
+            floor: nextFloorState,
+            seats: nextSeatRows,
+            votes: nextVoteRows,
+            breaks: nextBreaks ?? store.getState().catalog.desks[sessionId]?.breaks ?? [],
+            speeches: nextSpeechRows ?? store.getState().catalog.desks[sessionId]?.speeches ?? [],
+          },
+        }));
+        void api<MeetingDetail>(`/meetings/${nextSession.meetingId}`)
+          .then((meeting) => {
+            const venue = i18nRef.current.text(meeting.venueName);
+            setHallVenue(venue);
+            const current = store.getState().catalog.desks[sessionId];
+            if (current) store.dispatch(deskSaved({ id: sessionId, desk: { ...current, hallVenue: venue } }));
+          })
+          .catch(() => setHallVenue(null));
         setError(null);
         for (const pending of [...unsaved.current.values()]) void uploadRef.current(pending);
       } catch (caught) {
@@ -148,10 +176,41 @@ export function useLiveDesk(
     }
   }, []);
 
+  const floorInFlight = useRef<Promise<void> | null>(null);
+  const ownFloorIds = useRef(new Set<string>());
+  const noteOwnFloorRequest = useCallback((requestId: string) => {
+    ownFloorIds.current.add(requestId);
+    setTimeout(() => { ownFloorIds.current.delete(requestId); }, 2500);
+  }, []);
+  const refreshFloor = useCallback(async () => {
+    if (floorInFlight.current) return floorInFlight.current;
+    const run = async () => {
+      const id = sessionIdRef.current;
+      try {
+        const next = await api<FloorState>(`/sessions/${id}/floor`);
+        const nextFloor = { ...next, queue: next.queue ?? [] };
+        setFloor(nextFloor);
+        const current = store.getState().catalog.desks[id];
+        if (current) store.dispatch(deskSaved({ id, desk: { ...current, floor: nextFloor } }));
+      } catch {
+        /* the queue card keeps the last list */
+      }
+    };
+    const task = run().finally(() => { floorInFlight.current = null; });
+    floorInFlight.current = task;
+    return task;
+  }, []);
+
   useLiveRefresh(i18n.token, (name, payload) => {
     if (name === 'break.updated') {
       if (payload?.liveSessionId && payload.liveSessionId !== sessionIdRef.current) return;
       void refreshBreaks();
+      return;
+    }
+    if (name === 'queue.updated') {
+      if (payload?.liveSessionId && payload.liveSessionId !== sessionIdRef.current) return;
+      if (payload?.requestId && ownFloorIds.current.has(payload.requestId)) return;
+      void refreshFloor();
       return;
     }
     if (name === 'hub.reconnected' || name === 'app.active') {
@@ -183,6 +242,6 @@ export function useLiveDesk(
     notice, setNotice, busy, setBusy, selected, setSelected,
     speeches, setSpeeches, speechNotice, setSpeechNotice,
     talkOpen, setTalkOpen, breakModalOpen, setBreakModalOpen, breakReason, setBreakReason,
-    load, uploadRef, unsaved,
+    load, refreshFloor, noteOwnFloorRequest, uploadRef, unsaved,
   };
 }

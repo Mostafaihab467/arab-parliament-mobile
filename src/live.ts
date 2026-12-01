@@ -28,6 +28,7 @@ export type LiveEventPayload = {
   liveSessionId?: string;
   state?: string;
   meetingId?: string;
+  requestId?: string;
 };
 export type LiveEventName =
   | (typeof EVENTS_WITH_NOTICE)[number]

@@ -5,6 +5,8 @@ import { api } from '../api';
 import { uuid } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { voteSaved } from '../store/catalogSlice';
 import { colors } from '../theme';
 import type { Vote, VoteSummary } from '../types';
 import { Badge, Button, Card, Loading, MemberAppHeader, ProtoIcon, Screen, SectionHeader, T, TallyBar, VoteStackButton, VoteTallyRing, VoteTimeLeft, outcomeLabel, voteStateLabel } from '../ui';
@@ -24,7 +26,8 @@ export function VoteScreen({
   const i18n = useI18n();
   const navigation = useNavigation();
   const voteId = route.params.id;
-  const [vote, setVote] = useState<Vote | null>(null);
+  const dispatch = useAppDispatch();
+  const vote = useAppSelector((state) => state.catalog.voteById[voteId]);
   const [error, setError] = useState<string | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -39,13 +42,13 @@ export function VoteScreen({
   const load = useCallback(async () => {
     try {
       const next = await api<Vote>(`/votes/${voteId}`);
-      setVote(next);
+      dispatch(voteSaved(next));
       setChoice((current) => current ?? next.mine.optionCode);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
     }
-  }, [voteId]);
+  }, [dispatch, voteId]);
 
   useFocusEffect(useCallback(() => {
     void load();

@@ -7,4 +7,5 @@ export { CompactButton, PaperGlyph, DocChip } from './chips';
 export { VoteStackButton, VoteTimeLeft, VoteTallyRing, TallyBar } from './voteBits';
 export { InsetPanel, ActionRow, ActionCell, LivePulseBadge, EnterLiveCta, ProtoIcon, TabBitmapIcon, VoteTabIcon, IconTile } from './tiles';
 export { Screen, Card, Button, Field, Badge, Loading, voteStateLabel, outcomeLabel, NoticeCard, LiveMark, useContentFrame } from './controls';
+export { PlaceholderBlock, PlaceholderScreen } from './placeholder';
 export { refreshChromeStyles } from './chromeStyles';

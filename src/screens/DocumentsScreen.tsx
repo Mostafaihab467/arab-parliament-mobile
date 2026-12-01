@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, SectionList, View } from 'react-native';
+import { Pressable, SectionList, View } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 import { api, downloadPdfToCache, savePdfToDownloads } from '../api';
 import { asList } from '../format';
 import { PdfViewer } from '../pdf';
 import { useI18n } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { documentsFailed, documentsSaved } from '../store/catalogSlice';
 import { colors } from '../theme';
 import type { DocumentDetail, DocumentRow, DocumentSessionGroup } from '../types';
-import { Badge, Button, Card, Loading, PaperGlyph, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
+import { Badge, Button, Card, Loading, PaperGlyph, PlaceholderBlock, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
 
 function sessionWhen(group: DocumentSessionGroup, i18n: ReturnType<typeof useI18n>): string {
   const parts: string[] = [];
@@ -20,22 +22,22 @@ function sessionWhen(group: DocumentSessionGroup, i18n: ReturnType<typeof useI18
 export function DocumentsScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
-  const [groups, setGroups] = useState<DocumentSessionGroup[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+  const groups = useAppSelector((state) => state.catalog.documents);
+  const error = useAppSelector((state) => state.catalog.documentsError);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
   const { frame, tablet } = useContentFrame();
 
   const load = useCallback(async () => {
     try {
-      const groups = asList<DocumentSessionGroup>(await api<DocumentSessionGroup[]>('/documents/sessions'))
+      const next = asList<DocumentSessionGroup>(await api<DocumentSessionGroup[]>('/documents/sessions'))
         .map((group) => ({ ...group, documents: group.documents ?? [] }));
-      setGroups(groups);
-      setError(null);
+      dispatch(documentsSaved(next));
     } catch {
       try {
         const flat = asList<DocumentRow>(await api<DocumentRow[]>('/documents'));
-        setGroups(flat.length ? [{
+        dispatch(documentsSaved(flat.length ? [{
           liveSessionId: 'all',
           meetingId: '',
           meetingTitle: { ar: i18n.t('documents') },
@@ -44,16 +46,14 @@ export function DocumentsScreen() {
           openedAt: null,
           closedAt: null,
           documents: flat,
-        }] : []);
-        setError(null);
+        }] : []));
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Error');
+        dispatch(documentsFailed(caught instanceof Error ? caught.message : 'Error'));
       }
     }
-  }, [i18n]);
+  }, [dispatch, i18n]);
 
   useEffect(() => { void load(); }, [load]);
-  if (!groups && !error) return <Loading />;
   if (!groups) return <Loading error={error} onRetry={() => void load()} />;
 
   const sections = groups.map((group) => ({
@@ -202,8 +202,8 @@ export function DocumentScreen({ route }: { route: { params: { id: string } } })
       {document.hasFile ? (
         <Card>
           {pdfLoading && !pdfUri ? (
-            <View style={{ alignItems: 'center', paddingVertical: 28, gap: 10 }}>
-              <ActivityIndicator color={colors.green} />
+            <View style={{ paddingVertical: 12, gap: 10 }}>
+              <PlaceholderBlock height={280} />
               <T size={13} color={colors.muted}>{i18n.t('loadingPdf')}</T>
             </View>
           ) : pdfUri ? (

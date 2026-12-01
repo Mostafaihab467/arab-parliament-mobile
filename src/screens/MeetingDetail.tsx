@@ -6,6 +6,8 @@ import { api, savePdfToDownloads } from '../api';
 import { asList, meetingStatusBadgeLabel } from '../format';
 import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { meetingDetailSaved } from '../store/catalogSlice';
 import { colors } from '../theme';
 import type { CirculatedProgramme, Meeting, MeetingDetail, VoteSummary } from '../types';
 import { Rise } from '../motion';
@@ -18,7 +20,8 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
   const i18n = useI18n();
   const navigation = useAppNav();
   const stackNav = useNavigation();
-  const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const dispatch = useAppDispatch();
+  const meeting = useAppSelector((state) => state.catalog.meetingById[route.params.id]);
   const [error, setError] = useState<string | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -28,12 +31,12 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
 
   const load = useCallback(async () => {
     try {
-      setMeeting(await api<MeetingDetail>(`/meetings/${route.params.id}`));
+      dispatch(meetingDetailSaved(await api<MeetingDetail>(`/meetings/${route.params.id}`)));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
     }
-  }, [route.params.id]);
+  }, [dispatch, route.params.id]);
 
   useFocusEffect(useCallback(() => {
     void load();
@@ -43,7 +46,6 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
       void load();
     }
   });
-  if (!meeting && !error) return <Loading />;
   if (!meeting) return <Loading error={error} onRetry={() => void load()} />;
 
   const shared = meeting.agenda?.items.flatMap((item) => item.documents) ?? [];

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Dimensions,
   Image,
@@ -30,6 +29,7 @@ import { useI18n, useSession } from '../session';
 import { protoIcons, type ProtoIconKey } from '../protoIcons';
 import { mainTabBarInset } from '../tabMetrics';
 import { cardRadius, colorScheme, colors, face } from '../theme';
+import { PlaceholderScreen } from './placeholder';
 import type { RootStackParamList } from '../types';
 import { styles } from './chromeStyles';
 import { T } from './text';
@@ -181,10 +181,11 @@ export function Badge({ label, tone = 'gold' }: { label: string; tone?: 'gold' |
 
 export function Loading({ error, onRetry }: { error?: string | null; onRetry?: () => void }) {
   const { t } = useI18n();
+  if (!error) return <PlaceholderScreen />;
   return (
     <View style={styles.center}>
-      {error ? <T color={colors.danger} style={styles.errorText}>{error}</T> : <ActivityIndicator color={colors.green} />}
-      {error && onRetry ? <Button label={t('retry')} onPress={onRetry} kind="ghost" /> : null}
+      <T color={colors.danger} style={styles.errorText}>{error}</T>
+      {onRetry ? <Button label={t('retry')} onPress={onRetry} kind="ghost" /> : null}
     </View>
   );
 }

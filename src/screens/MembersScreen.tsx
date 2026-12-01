@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { api } from '../api';
 import { useI18n } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { bodiesSaved, bureauSaved, memberSaved, rosterKey, rosterSaved, statesSaved } from '../store/catalogSlice';
 import { colors } from '../theme';
 import type { Body, BureauSeat, Member, MemberDetail, StateRow } from '../types';
 import { Badge, Card, Flag, Loading, Named, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
@@ -9,19 +11,21 @@ import { Badge, Card, Flag, Loading, Named, Screen, T, useAppNav, useContentFram
 export function MembersScreen() {
   const i18n = useI18n();
   const navigation = useAppNav();
+  const dispatch = useAppDispatch();
   const [segment, setSegment] = useState<'roster' | 'committees' | 'bureau'>('roster');
   const [query, setQuery] = useState('');
   const [state, setState] = useState<string | null>(null);
-  const [states, setStates] = useState<StateRow[]>([]);
-  const [members, setMembers] = useState<Member[] | null>(null);
-  const [bodies, setBodies] = useState<Body[] | null>(null);
-  const [bureau, setBureau] = useState<BureauSeat[] | null>(null);
+  const states = useAppSelector((item) => item.catalog.states);
+  const members = useAppSelector((item) => item.catalog.rosters[rosterKey(state, query)]);
+  const bodies = useAppSelector((item) => item.catalog.bodies);
+  const bureau = useAppSelector((item) => item.catalog.bureau);
   const [error, setError] = useState<string | null>(null);
   const { frame } = useContentFrame();
 
   useEffect(() => {
-    void api<StateRow[]>('/states').then(setStates).catch(() => undefined);
-  }, []);
+    if (states.length > 0) return;
+    void api<StateRow[]>('/states').then((rows) => dispatch(statesSaved(rows))).catch(() => undefined);
+  }, [dispatch, states.length]);
 
   const loadMembers = useCallback(async () => {
     const params = new URLSearchParams();
@@ -30,12 +34,13 @@ export function MembersScreen() {
     const queryString = params.toString();
     const suffix = queryString ? `?${queryString}` : '';
     try {
-      setMembers(await api<Member[]>(`/members${suffix}`));
+      const rows = await api<Member[]>(`/members${suffix}`);
+      dispatch(rosterSaved({ key: rosterKey(state, query), rows }));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
     }
-  }, [query, state]);
+  }, [dispatch, query, state]);
 
   useEffect(() => {
     if (segment !== 'roster') return;
@@ -45,12 +50,12 @@ export function MembersScreen() {
 
   useEffect(() => {
     if (segment === 'committees' && !bodies) {
-      void api<Body[]>('/bodies').then(setBodies).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
+      void api<Body[]>('/bodies').then((rows) => dispatch(bodiesSaved(rows))).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
     }
     if (segment === 'bureau' && !bureau) {
-      void api<BureauSeat[]>('/bureau').then(setBureau).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
+      void api<BureauSeat[]>('/bureau').then((rows) => dispatch(bureauSaved(rows))).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
     }
-  }, [segment, bodies, bureau]);
+  }, [bodies, bureau, dispatch, segment]);
 
   return (
     <View style={[{ flex: 1, backgroundColor: colors.canvas }, frame]}>
@@ -143,13 +148,16 @@ function StateChip({ label, iso2, active, onPress }: { label: string; iso2?: str
 
 export function MemberScreen({ route }: { route: { params: { id: string } } }) {
   const i18n = useI18n();
-  const [member, setMember] = useState<MemberDetail | null>(null);
+  const dispatch = useAppDispatch();
+  const member = useAppSelector((item) => item.catalog.memberById[route.params.id]);
   const [error, setError] = useState<string | null>(null);
   useHeader(i18n.t('members'));
 
   useEffect(() => {
-    void api<MemberDetail>(`/members/${route.params.id}`).then(setMember).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
-  }, [route.params.id]);
+    void api<MemberDetail>(`/members/${route.params.id}`)
+      .then((row) => dispatch(memberSaved(row)))
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
+  }, [dispatch, route.params.id]);
 
   if (!member && !error) return <Loading />;
   if (!member) return <Loading error={error} />;

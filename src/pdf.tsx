@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Modal,
@@ -91,7 +90,7 @@ export function PdfViewer({
   if (!meta) {
     return (
       <View style={styles.loadingBox}>
-        <ActivityIndicator color={colors.green} />
+        <View style={{ height: 220, borderRadius: 12, backgroundColor: colors.line, alignSelf: 'stretch' }} />
         <T size={13} color={colors.muted}>{i18n.t('loadingPdf')}</T>
       </View>
     );

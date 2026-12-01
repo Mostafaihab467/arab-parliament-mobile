@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { MemberProfileSheet } from '../MemberProfileSheet';
 import { useI18n, useSession } from '../session';
+import { useAppDispatch, useAppSelector } from '../store';
+import { rosterKey, rosterSaved, statesSaved } from '../store/catalogSlice';
 import { mainTabBarInset } from '../tabMetrics';
 import { colors } from '../theme';
 import type { Member, MemberDetail, StateRow } from '../types';
-import { Badge, Card, Flag, Loading, Named, T, useContentFrame } from '../ui';
+import { Badge, Card, Flag, Loading, T, personPhoto, useContentFrame } from '../ui';
 
 function StateChip({ label, iso2, active, onPress }: { label: string; iso2?: string; active: boolean; onPress: () => void }) {
   return (
@@ -43,6 +45,16 @@ function memberFromRoster(item: Member): MemberDetail {
   };
 }
 
+function rosterTitle(item: Member, text: (value: Member['honorific'] | undefined) => string) {
+  const honor = text(item.honorific).trim();
+  if (honor) return honor;
+  for (const office of item.offices ?? []) {
+    const name = text(office.name).trim();
+    if (name) return name;
+  }
+  return (item.committees ?? []).join(' · ');
+}
+
 /** Bottom-tab roster: searchable member cards with detail sheet. */
 export function MembersTabScreen() {
   const i18n = useI18n();
@@ -50,23 +62,16 @@ export function MembersTabScreen() {
   const { frame, tablet } = useContentFrame();
   const { user } = useSession();
   const listBottom = Math.max(24, insets.bottom + 16) + (user ? mainTabBarInset(tablet, insets.bottom) : 0);
+  const dispatch = useAppDispatch();
   const [query, setQuery] = useState('');
   const [state, setState] = useState<string | null>(null);
-  const [states, setStates] = useState<StateRow[]>([]);
-  const [members, setMembers] = useState<Member[] | null>(null);
+  const states = useAppSelector((item) => item.catalog.states);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<MemberDetail | null>(null);
-  const membersCache = useRef<{ key: string; rows: Member[] } | null>(null);
-  const statesLoaded = useRef(false);
+  const key = rosterKey(state, query);
+  const members = useAppSelector((item) => item.catalog.rosters[key]);
 
-  const rosterKey = `${state ?? ''}|${query.trim()}`;
-
-  const loadMembers = useCallback(async (key: string, q: string, stateIso: string | null) => {
-    const hit = membersCache.current;
-    if (hit?.key === key) {
-      setMembers(hit.rows);
-      return;
-    }
+  const loadMembers = useCallback(async (nextKey: string, q: string, stateIso: string | null) => {
     const params = new URLSearchParams();
     if (q.trim()) params.set('q', q.trim());
     if (stateIso) params.set('state', stateIso);
@@ -74,26 +79,23 @@ export function MembersTabScreen() {
     const suffix = queryString ? `?${queryString}` : '';
     try {
       const rows = await api<Member[]>(`/members${suffix}`);
-      membersCache.current = { key, rows };
-      setMembers(rows);
+      dispatch(rosterSaved({ key: nextKey, rows }));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Error');
     }
-  }, []);
+  }, [dispatch]);
 
   useFocusEffect(useCallback(() => {
-    if (!statesLoaded.current) {
-      statesLoaded.current = true;
-      void api<StateRow[]>('/states').then(setStates).catch(() => undefined);
-    }
-  }, []));
+    if (states.length > 0) return;
+    void api<StateRow[]>('/states').then((rows) => dispatch(statesSaved(rows))).catch(() => undefined);
+  }, [dispatch, states.length]));
 
   useEffect(() => {
     const delay = query.trim() ? 200 : 0;
-    const timer = setTimeout(() => void loadMembers(rosterKey, query, state), delay);
+    const timer = setTimeout(() => void loadMembers(key, query, state), delay);
     return () => clearTimeout(timer);
-  }, [loadMembers, query, rosterKey, state]);
+  }, [key, loadMembers, query, state]);
 
   const openMember = useCallback((item: Member) => {
     setDetail(memberFromRoster(item));
@@ -137,22 +139,36 @@ export function MembersTabScreen() {
           </View>
         }
         ListEmptyComponent={members ? <T color={colors.muted}>{i18n.t('empty')}</T> : <Loading />}
-        renderItem={({ item }) => (
-          <Pressable onPress={() => openMember(item)}>
-            <Card>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Named name={i18n.text(item.fullName)} photo={item.photoUrl} iso2={item.iso2} />
+        renderItem={({ item }) => {
+          const name = i18n.text(item.fullName);
+          const photo = personPhoto(item.photoUrl);
+          const title = rosterTitle(item, i18n.text);
+          const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join(' ');
+          return (
+            <Pressable onPress={() => openMember(item)}>
+              <Card style={{ padding: 0, flexDirection: 'row', alignItems: 'stretch', minHeight: 112 }}>
+                <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 14, paddingVertical: 12, justifyContent: 'center', gap: 4 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <T weight="bold" size={16} style={{ flexShrink: 1 }}>{name}</T>
+                    {item.synthetic ? <Badge label={i18n.t('development')} tone="muted" /> : null}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Flag iso2={item.iso2} height={14} />
+                    <T size={13} color={colors.muted} style={{ flexShrink: 1 }}>{i18n.text(item.stateName)}</T>
+                  </View>
+                  {title ? <T size={13} weight="semi" color={colors.green}>{title}</T> : null}
                 </View>
-                {item.synthetic ? <Badge label={i18n.t('development')} tone="muted" /> : null}
-              </View>
-              <T color={colors.muted} size={14} style={{ marginTop: 6 }}>{item.iso2} · {i18n.text(item.stateName)} · {item.memberNumber}</T>
-              {item.committees && item.committees.length > 0 ? (
-                <T size={13} color={colors.green} style={{ marginTop: 4 }}>{item.committees.join(' · ')}</T>
-              ) : null}
-            </Card>
-          </Pressable>
-        )}
+                {photo ? (
+                  <Image source={{ uri: photo }} style={{ width: 104, alignSelf: 'stretch' }} resizeMode="cover" />
+                ) : (
+                  <View style={{ width: 104, alignSelf: 'stretch', backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}>
+                    <T weight="bold" color={colors.ivory}>{initials}</T>
+                  </View>
+                )}
+              </Card>
+            </Pressable>
+          );
+        }}
       />
       {detail ? (
         <MemberProfileSheet

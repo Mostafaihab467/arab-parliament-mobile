@@ -1,37 +1,33 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
-import { api } from '../api';
 import { fetchHome, fetchSessionVotes, invalidateHomeCache, liveSessionIdFromHome } from '../homeCache';
 import { useLiveRefresh } from '../live';
 import { useOpenVote } from '../openVote';
 import { useI18n } from '../session';
+import { useAppSelector } from '../store';
 import { colors } from '../theme';
-import type { TabParamList, VoteSummary } from '../types';
-import { Badge, Button, Card, ProtoIcon, Screen, SectionHeader, T, VoteTallyRing, VoteTimeLeft, voteStateLabel } from '../ui';
+import type { TabParamList } from '../types';
+import { Badge, Card, ProtoIcon, Screen, SectionHeader, T, VoteTallyRing, VoteTimeLeft, voteStateLabel } from '../ui';
 import { VoteScreen } from './VoteScreen';
 
 /** Bottom tab: ballot + list of all session votes (prototype). */
 export function VoteTabScreen() {
   const i18n = useI18n();
-  const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
   const route = useRoute<RouteProp<TabParamList, 'Vote'>>();
   const { openVoteId, refresh } = useOpenVote();
-  const [votes, setVotes] = useState<VoteSummary[]>([]);
+  const home = useAppSelector((state) => state.catalog.home);
+  const sessionId = home ? liveSessionIdFromHome(home) : null;
+  const votes = useAppSelector((state) => (sessionId ? state.catalog.sessionVotes[sessionId] ?? [] : []));
   const [pickedId, setPickedId] = useState<string | null>(route.params?.voteId ?? null);
   const loadVotes = useCallback(async (forceHome = false) => {
     try {
-      const home = await fetchHome(forceHome);
-      const sessionId = liveSessionIdFromHome(home);
-      if (!sessionId) {
-        setVotes([]);
-        return;
-      }
-      setVotes(await fetchSessionVotes(sessionId, forceHome));
+      const nextHome = await fetchHome(forceHome);
+      const id = liveSessionIdFromHome(nextHome);
+      if (id) await fetchSessionVotes(id, forceHome);
     } catch {
-      setVotes([]);
+      // The last stored ballot list stays on screen.
     }
   }, []);
 
@@ -119,7 +115,6 @@ export function VoteTabScreen() {
           ))}
         </Card>
       ) : null}
-      <Button label={i18n.t('openSitting')} onPress={() => navigation.navigate('Home')} />
     </Screen>
   );
 }
