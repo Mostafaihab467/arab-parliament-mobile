@@ -8,10 +8,9 @@ import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { CirculatedProgramme, Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
-import { useHallFlight } from '../hallFlight';
 import { HallHeroBanner } from '../HallHeroBanner';
 import { hallImageSource } from '../hallImagery';
-import { ActionCell, ActionRow, Badge, Button, Card, CompactButton, DocChip, EnterLiveCta, Field, InsetPanel, Loading, MemberAppHeader, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
+import { ActionCell, ActionRow, Badge, Button, Card, CompactButton, DocChip, EnterLiveCta, Field, InsetPanel, Loading, MemberAppHeader, PaperGlyph, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
 
 function sittingKindLabel(t: (key: 'sittingRegular' | 'sittingProcedural' | 'sittingEmergency' | 'sittingHearing') => string, kind: string | null) {
   if (kind === 'procedural') return t('sittingProcedural');
@@ -102,25 +101,28 @@ export function MeetingsScreen() {
       renderItem={({ item, index }) => (
         <Rise delay={Math.min(index, 6) * 50}>
         <Pressable onPress={() => navigation.navigate('Meeting', { id: item.id })}>
-          <Card live={item.liveState === 'open'}>
-            <HallHeroBanner
-              bleed
-              source={hallImageSource(item.body.code, item.sittingKind, i18n.text(item.venueName))}
-              kicker={i18n.text(item.body.name)}
-              title={i18n.text(item.title)}
-              subtitle={i18n.text(item.venueName)}
-              meta={[i18n.when(item.startsAt), item.venueCity].filter(Boolean).join(' · ')}
-              live={item.liveState === 'open'}
-              liveLabel={i18n.t('liveNow')}
-            />
-            {item.liveState !== 'open' ? (
-              <Badge
-                label={meetingStatusBadgeLabel(item, i18n.locale, i18n.t)}
-                tone={item.liveState === 'suspended' ? 'gold' : 'muted'}
-              />
-            ) : null}
-            <T color={colors.muted} size={12} style={{ marginTop: 4 }}>{sittingKindLabel(i18n.t, item.sittingKind)}</T>
-          </Card>
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10, marginBottom: 4 }}>
+            <View style={{ width: 58, alignItems: 'flex-end', paddingTop: 16 }}>
+              <T weight="bold" size={14}>{clockLabel(item.startsAt)}</T>
+              <T size={12} color={colors.muted}>{clockLabel(item.endsAt)}</T>
+            </View>
+            <View style={{ width: 14, alignItems: 'center', paddingTop: 18 }}>
+              <View style={{
+                width: 12,
+                height: 12,
+                borderRadius: 6,
+                borderWidth: 2,
+                borderColor: item.liveState === 'open' ? '#1F6B4A' : colors.green,
+                backgroundColor: item.liveState === 'open' ? '#1F6B4A' : colors.card,
+              }} />
+              <View style={{ width: 2, flex: 1, backgroundColor: colors.line, marginTop: 4 }} />
+            </View>
+            <Card live={item.liveState === 'open'} style={{ flex: 1, marginBottom: 8 }}>
+              <T weight="bold" size={16}>{i18n.text(item.title)}</T>
+              <T color={colors.muted} size={13} style={{ marginTop: 4 }}>{i18n.text(item.body.name)} · {i18n.text(item.venueName)}</T>
+              <T color={colors.muted} size={12} style={{ marginTop: 4 }}>{sittingKindLabel(i18n.t, item.sittingKind)}</T>
+            </Card>
+          </View>
         </Pressable>
         </Rise>
       )}
@@ -200,30 +202,21 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
       {shared.length === 0 ? (
         <T color={colors.muted} style={{ marginBottom: 12 }}>{i18n.t('noItems')}</T>
       ) : (
-        <Card>
-          {shared.map((doc, index) => (
-            <InsetPanel key={doc.id} style={{ marginTop: index ? 8 : 0 }}>
-              <Pressable onPress={() => navigation.navigate('Document', { id: doc.id })}>
-                <Badge label={doc.mimeType?.includes('pdf') || doc.hasFile ? 'PDF' : i18n.t('sharedDocs')} tone="gold" />
-                <T weight="semi" style={{ marginTop: 8 }}>{i18n.text(doc.title)}</T>
-                <T color={colors.muted} size={13}>{doc.referenceNo}</T>
-              </Pressable>
-              <ActionRow>
-                <ActionCell>
-                  <Button
-                    label={doc.hasFile ? i18n.t('viewPdf') : i18n.t('openShared')}
-                    fill
-                    noMargin
-                    onPress={() => navigation.navigate('Document', { id: doc.id })}
-                  />
-                </ActionCell>
-                {doc.hasFile ? (
-                  <ActionCell>
-                    <Button
-                      label={downloadingId === doc.id ? i18n.t('downloading') : i18n.t('downloadPdf')}
-                      kind="ghost"
-                      fill
-                      noMargin
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          {shared.map((doc) => (
+            <Pressable
+              key={doc.id}
+              onPress={() => navigation.navigate('Document', { id: doc.id })}
+              style={{ flexBasis: '47%', flexGrow: 1 }}
+            >
+              <Card style={{ marginBottom: 0 }}>
+                <PaperGlyph />
+                <T weight="semi" size={14} style={{ marginTop: 10 }} numberOfLines={2}>{i18n.text(doc.title)}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, gap: 6 }}>
+                  <T size={12} color={colors.gold} weight="semi">{doc.referenceNo || (doc.mimeType?.includes('pdf') ? 'PDF' : i18n.t('sharedDocs'))}</T>
+                  {doc.hasFile ? (
+                    <Pressable
+                      hitSlop={8}
                       disabled={downloadingId === doc.id}
                       onPress={() => {
                         setDownloadingId(doc.id);
@@ -233,13 +226,15 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
                           .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : i18n.t('retry')))
                           .finally(() => setDownloadingId(null));
                       }}
-                    />
-                  </ActionCell>
-                ) : null}
-              </ActionRow>
-            </InsetPanel>
+                    >
+                      <T size={12} weight="semi" color={colors.green}>{downloadingId === doc.id ? i18n.t('downloading') : i18n.t('downloadPdf')}</T>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Card>
+            </Pressable>
           ))}
-        </Card>
+        </View>
       )}
       </Rise>
 
@@ -251,17 +246,34 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         />
         {!(meeting.agenda?.items ?? []).length ? (
           <T color={colors.muted}>{i18n.t('noItems')}</T>
-        ) : (meeting.agenda?.items ?? []).map((item, index) => (
-          <InsetPanel key={item.id} style={{ marginTop: index ? 8 : 0 }}>
-            <T weight="semi" size={14}>{i18n.n(item.position)}. {i18n.text(item.title)}</T>
-            {(item.documents ?? []).map((doc) => (
-              <DocChip
-                key={doc.id}
-                label={i18n.text(doc.title)}
-                onPress={() => navigation.navigate('Document', { id: doc.id })}
-              />
-            ))}
-          </InsetPanel>
+        ) : (meeting.agenda?.items ?? []).map((item, index, list) => (
+          <View key={item.id} style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
+            <View style={{ width: 28, alignItems: 'center' }}>
+              <View style={{
+                width: 26,
+                height: 26,
+                borderRadius: 13,
+                borderWidth: 1.5,
+                borderColor: colors.green,
+                backgroundColor: colors.card,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <T size={12} weight="bold" color={colors.green}>{i18n.n(item.position || index + 1)}</T>
+              </View>
+              {index < list.length - 1 ? <View style={{ width: 2, flex: 1, backgroundColor: '#D5DEE8', marginVertical: 4 }} /> : null}
+            </View>
+            <View style={{ flex: 1, paddingBottom: 12 }}>
+              <T weight="semi" size={15}>{i18n.text(item.title)}</T>
+              {(item.documents ?? []).map((doc) => (
+                <DocChip
+                  key={doc.id}
+                  label={i18n.text(doc.title)}
+                  onPress={() => navigation.navigate('Document', { id: doc.id })}
+                />
+              ))}
+            </View>
+          </View>
         ))}
       </Card>
 
@@ -287,6 +299,13 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
   );
 }
 
+function clockLabel(value: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }).format(date);
+}
+
 function sittingRank(item: { liveState: string | null; invited?: boolean }) {
   if (item.liveState === 'open' && item.invited) return 0;
   if (item.liveState === 'open') return 1;
@@ -298,7 +317,6 @@ function sittingRank(item: { liveState: string | null; invited?: boolean }) {
 function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   const i18n = useI18n();
   const navigation = useAppNav();
-  const { launch } = useHallFlight();
   const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
   const open = meeting.liveState === 'open' && Boolean(meeting.liveSessionId) && (meeting.invited || staff);
   if (meeting.liveState === 'closed' || meeting.liveState !== 'open') {
@@ -315,7 +333,7 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   return (
       <EnterLiveCta
         label={i18n.t('openSitting')}
-        onPress={() => launch(meeting.liveSessionId!, () => navigation.navigate('Live', { sessionId: meeting.liveSessionId! }))}
+        onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })}
       />
     );
   }
@@ -441,10 +459,11 @@ function MeetingCalendar({ meetings, selected, onSelect }: { meetings: Meeting[]
           const active = selected === key;
           const has = marked.has(key);
           return (
-            <Pressable key={key} onPress={() => onSelect(active ? null : key)} style={{ width: `${100 / 7}%`, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ minWidth: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? colors.green : 'transparent' }}>
-                <T size={13} weight={has ? 'bold' : 'regular'} color={active ? colors.ivory : has ? colors.green : colors.ink}>{day}</T>
+            <Pressable key={key} onPress={() => onSelect(active ? null : key)} style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ minWidth: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? colors.green : 'transparent' }}>
+                <T size={14} weight={has || active ? 'bold' : 'regular'} color={active ? colors.ivory : colors.ink}>{day}</T>
               </View>
+              <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: 2, backgroundColor: has && !active ? colors.gold : 'transparent' }} />
             </Pressable>
           );
         })}

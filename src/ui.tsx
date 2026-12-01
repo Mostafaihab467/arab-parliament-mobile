@@ -367,6 +367,7 @@ export function MemberAppHeader({
                 name={name}
                 photo={i18n.user?.photoUrl}
                 size={42}
+                ring
                 zoomable
                 zoomProfile={{
                   appTitle: i18n.t('appName'),
@@ -385,7 +386,7 @@ export function MemberAppHeader({
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="bold" size={16} color={colors.ivory}>{i18n.t('appName')}</T>
+            <T weight="bold" size={18} color={colors.ivory}>{i18n.t('appName')}</T>
             <T size={12} color={colors.headerSubtle} style={{ marginTop: 2 }}>{roleLine || name}</T>
           </View>
         </View>
@@ -435,6 +436,18 @@ export function CompactButton({
     >
       <T weight="bold" size={12} color={color} style={{ textAlign: 'center' }}>{label}</T>
     </Pressable>
+  );
+}
+
+/** Flat document sketch used on document tiles. */
+export function PaperGlyph() {
+  return (
+    <View style={styles.paperGlyph}>
+      <View style={styles.paperBar} />
+      <View style={styles.paperLine} />
+      <View style={[styles.paperLine, { width: '68%' }]} />
+      <View style={styles.paperMark} />
+    </View>
   );
 }
 
@@ -637,7 +650,7 @@ export function LivePulseBadge({ label }: { label: string }) {
   return (
     <View style={styles.liveBadge}>
       <Animated.View style={[styles.liveDot, { opacity: pulse }]} />
-      <T size={12} weight="bold" color={colors.live}>{label}</T>
+      <T size={12} weight="bold" color={colors.ok}>{label}</T>
     </View>
   );
 }
@@ -654,8 +667,8 @@ export function EnterLiveCta({ label, onPress, disabled, embedded }: { label: st
         { opacity: disabled ? 0.5 : pressed ? 0.92 : 1 },
       ]}
     >
-      <T weight="bold" size={embedded ? 16 : 15} color={colors.gold} numberOfLines={2} style={{ flex: 1, textAlign: 'center', lineHeight: 24 }}>{label}</T>
-      <Ionicons name="arrow-back" size={embedded ? 20 : 18} color={colors.gold} />
+      <Ionicons name="headset-outline" size={embedded ? 20 : 18} color={colors.ivory} />
+      <T weight="bold" size={embedded ? 16 : 15} color={colors.ivory} numberOfLines={2} style={{ textAlign: 'center', lineHeight: 24 }}>{label}</T>
     </Pressable>
   );
 }
@@ -968,8 +981,8 @@ export function LiveMark({ label }: { label: string }) {
 }
 
 const cardShadow = Platform.select({
-  ios: { shadowColor: '#0f172a', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },
-  android: { elevation: 2 },
+  ios: { shadowColor: '#0f172a', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.08, shadowRadius: 16 },
+  android: { elevation: 3 },
   default: {},
 });
 
@@ -978,15 +991,15 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 4 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#E6EDF4',
     padding: 16,
     marginBottom: 12,
     overflow: 'hidden',
     ...cardShadow,
   },
-  cardLive: { borderWidth: 2, borderColor: colors.green },
+  cardLive: { borderWidth: 1.5, borderColor: '#1F6B4A' },
   goldBar: { borderTopWidth: 3, borderTopColor: colors.gold },
   liveBadge: {
     flexDirection: 'row',
@@ -995,10 +1008,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: colors.liveSoft,
+    backgroundColor: '#E7F2EC',
     maxWidth: '100%',
   },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.live },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.ok },
   enterLive: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1007,8 +1020,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 14,
-    backgroundColor: colors.greenDeep,
+    borderRadius: 16,
+    backgroundColor: colors.green,
     width: '100%',
   },
   enterLiveEmbedded: {
@@ -1060,15 +1073,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerPhotoFrame: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.gold,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    backgroundColor: colors.greenDeep,
+    backgroundColor: 'transparent',
   },
   headerBadge: {
     minWidth: 56,
@@ -1121,7 +1131,18 @@ const styles = StyleSheet.create({
   },
   tallyFill: { height: '100%', borderRadius: 99 },
   cardVoteOpen: { borderWidth: 2, borderColor: colors.gold },
-  button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 8 },
+  button: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 8 },
+  paperGlyph: {
+    height: 92,
+    borderRadius: 14,
+    backgroundColor: '#F3F6FA',
+    padding: 14,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  paperBar: { height: 5, width: '42%', borderRadius: 3, backgroundColor: colors.gold, marginBottom: 10 },
+  paperLine: { height: 3, width: '78%', borderRadius: 2, backgroundColor: '#D5DEE8', marginBottom: 6 },
+  paperMark: { position: 'absolute', top: 12, right: 12, width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: '#C5D0DC' },
   buttonRoomy: { minHeight: 64, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 14 },
   field: { marginBottom: 12 },
   input: {

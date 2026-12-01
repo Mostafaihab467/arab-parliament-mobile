@@ -19,12 +19,15 @@ export function SpeechClock({
   allottedSeconds,
   caption,
   compact,
+  ring,
 }: {
   startedAt: string;
   allottedSeconds: number;
   caption: string;
   /** Small mono badge for the current-speaker header (prototype-style). */
   compact?: boolean;
+  /** Circular clock, as on the live speaker card. */
+  ring?: boolean;
 }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -37,6 +40,25 @@ export function SpeechClock({
   const minutes = Math.floor(left / 60);
   const seconds = left % 60;
   const clock = `${minutes}:${String(seconds).padStart(2, '0')}`;
+
+  if (compact && ring) {
+    return (
+      <View
+        style={{
+          width: 74,
+          height: 74,
+          borderRadius: 37,
+          borderWidth: 3,
+          borderColor: '#E3E8EF',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.card,
+        }}
+      >
+        <T weight="bold" size={16} color={colors.ink}>{clock}</T>
+      </View>
+    );
+  }
 
   if (compact) {
     return (

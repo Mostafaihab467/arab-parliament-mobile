@@ -24,3 +24,16 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
+
+// Ninja on Windows cannot create object directories longer than 260 characters.
+// Reanimated's object directory is already ~135 characters, so the limit has to
+// sit above that or CMake refuses to shorten paths. 250 is CMake's own default
+// and keeps the hashed object files under the Windows limit.
+subprojects { subproject ->
+  subproject.plugins.withId("com.android.library") {
+    if (!org.gradle.internal.os.OperatingSystem.current().windows) {
+      return
+    }
+    subproject.android.defaultConfig.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=250")
+  }
+}

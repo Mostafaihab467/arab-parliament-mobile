@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
 import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
-import { useHallFlight } from './hallFlight';
+import Animated, { SharedTransition } from 'react-native-reanimated';
 import { LivePulseBadge, T } from './ui';
 import { colors } from './theme';
+
+const hallTransition = SharedTransition.duration(500).fadeContent();
 
 export function HallHeroBanner({
   source,
@@ -15,10 +16,8 @@ export function HallHeroBanner({
   height = 168,
   bleed,
   style,
-  /** Same id on the card and the live screen so the photo can fly between them. */
+  /** Same id on the card and the live screen. Reanimated moves this view between them. */
   flightId,
-  /** Live screen: this banner is the landing target. */
-  landsFlight,
 }: {
   source: ImageSourcePropType;
   kicker?: string;
@@ -32,40 +31,13 @@ export function HallHeroBanner({
   bleed?: boolean;
   style?: StyleProp<ViewStyle>;
   flightId?: string;
-  landsFlight?: boolean;
 }) {
-  const ref = useRef<React.ComponentRef<typeof View>>(null);
-  const { flight, register, reportDestination } = useHallFlight();
-  const snapshot = useRef({ source, title, subtitle, kicker, meta, liveLabel });
-  snapshot.current = { source, title, subtitle, kicker, meta, liveLabel };
-  useEffect(() => {
-    if (!flightId) return;
-    return register(flightId, ref, () => snapshot.current);
-  }, [flightId, register]);
-
-  const landingHere = landsFlight ? flight?.direction === 'forward' : flight?.direction === 'back';
-  const hidden = Boolean(flightId && flight?.id === flightId && !(flight.reveal && landingHere));
-
-  useEffect(() => {
-    if (!landsFlight || !flightId || flight?.id !== flightId || flight.direction !== 'forward' || flight.to) return;
-    const measure = () => {
-      ref.current?.measureInWindow((x, y, width, measuredHeight) => {
-        reportDestination(flightId, { x, y, width, height: measuredHeight });
-      });
-    };
-    const frame = requestAnimationFrame(measure);
-    const timer = setTimeout(measure, 32);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [flight?.direction, flight?.id, flight?.to, flightId, landsFlight, reportDestination]);
-
   return (
-    <View
-      ref={ref}
+    <Animated.View
       collapsable={false}
-      style={[bleed ? styles.bleed : styles.wrap, { height }, hidden && styles.hidden, style]}
+      sharedTransitionTag={flightId ? `hall-${flightId}` : undefined}
+      sharedTransitionStyle={flightId ? hallTransition : undefined}
+      style={[bleed ? styles.bleed : styles.wrap, { height }, style]}
     >
       <Image source={source} style={styles.photo} resizeMode="cover" />
       <View pointerEvents="none" style={styles.scrim} />
@@ -84,7 +56,7 @@ export function HallHeroBanner({
           {meta ? <T size={12} color={colors.ivory} numberOfLines={2}>{meta}</T> : null}
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -108,9 +80,6 @@ const styles = StyleSheet.create({
   photo: {
     width: '100%',
     height: '100%',
-  },
-  hidden: {
-    opacity: 0,
   },
   scrim: {
     position: 'absolute',

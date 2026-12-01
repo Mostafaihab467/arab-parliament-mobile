@@ -12,7 +12,6 @@ import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivate
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
 import type { BreakRequest, FloorState, LiveSession, MeetingDetail, Seat, SpeechTranscript, VoteSummary } from '../types';
-import { useHallFlight } from '../hallFlight';
 import { HallHeroBanner } from '../HallHeroBanner';
 import { hallImageSource } from '../hallImagery';
 import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, VoteTallyRing, voteStateLabel } from '../ui';
@@ -49,21 +48,10 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const stackNav = useNavigation();
   const sessionId = route.params.sessionId;
   const headerBadge = i18n.text(i18n.user?.state?.name) || undefined;
-  const { flight, depart } = useHallFlight();
-  const departOnce = useRef(false);
 
   useLayoutEffect(() => {
     stackNav.setOptions({ headerShown: false });
   }, [stackNav]);
-  useEffect(() => {
-    const sub = stackNav.addListener('beforeRemove', (event) => {
-      if (departOnce.current) return;
-      event.preventDefault();
-      departOnce.current = true;
-      depart(sessionId, () => stackNav.dispatch(event.data.action));
-    });
-    return sub;
-  }, [depart, sessionId, stackNav]);
   const [session, setSession] = useState<LiveSession | null>(null);
   const [meetingEndsAt, setMeetingEndsAt] = useState<string | null>(null);
   const [meetingStartsAt, setMeetingStartsAt] = useState<string | null>(null);
@@ -502,10 +490,9 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
     <Screen>
       <HallHeroBanner
         bleed
-        landsFlight
         flightId={sessionId}
         height={168}
-        source={flight?.id === sessionId ? flight.copy.source : hallImageSource(null, null, hallVenue)}
+        source={hallImageSource(null, null, hallVenue)}
         kicker={hallVenue ?? i18n.t('liveHall')}
         title={session ? i18n.text(session.meetingTitle) : i18n.t('liveHall')}
         meta={[
@@ -518,52 +505,45 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
 
       {floor?.floor ? (
-        <View
-          style={{
-            backgroundColor: colors.greenDeep,
-            borderRadius: 20,
-            padding: 16,
-            marginBottom: 12,
-            borderWidth: 1,
-            borderColor: colors.green,
-          }}
-        >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Face
+              name={i18n.text(floor.floor.fullName)}
+              photo={floor.floor.photoUrl}
+              size={52}
+              ring
+              zoomable={false}
+            />
+            <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#E7F2EC', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <T size={12} weight="semi" color={colors.ok}>{i18n.t('speaking')}</T>
+                <Ionicons name="mic-outline" size={14} color={colors.ok} />
+              </View>
+              <T weight="bold" size={16} style={{ marginTop: 6, textAlign: 'right' }}>
+                {i18n.text(floor.floor.fullName)}{floor.floor.mine ? ` · ${i18n.t('you')}` : ''}
+              </T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                <T size={12} color={colors.muted}>{floor.floor.iso2 ?? ''}{floor.floor.mine ? ` · ${i18n.t('yourTurn')}` : ''}</T>
+                <Flag iso2={floor.floor.iso2} height={12} />
+              </View>
+            </View>
             <SpeechClock
               startedAt={floor.floor.startedAt}
               allottedSeconds={floor.floor.allottedSeconds}
               caption=""
               compact
-            />
-            <T size={11} weight="bold" color={colors.gold} style={{ flex: 1, textAlign: 'right' }}>{i18n.t('currentSpeaker')}</T>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
-            <Face
-              name={i18n.text(floor.floor.fullName)}
-              photo={floor.floor.photoUrl}
-              size={48}
               ring
-              zoomable={false}
             />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T weight="bold" size={16} color={colors.ivory}>
-                {i18n.text(floor.floor.fullName)}{floor.floor.mine ? ` · ${i18n.t('you')}` : ''}
-              </T>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                <Flag iso2={floor.floor.iso2} height={12} />
-                <T size={12} color={colors.goldSoft}>{floor.floor.iso2 ?? ''}{floor.floor.mine ? ` · ${i18n.t('yourTurn')}` : ` · ${i18n.t('speaking')}`}</T>
-              </View>
-            </View>
           </View>
           {floor.floor.mine && listening === floor.floor.id ? (
-            <InsetPanel style={{ marginTop: 12, backgroundColor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.15)' }}>
-              <T size={13} color={colors.goldSoft}>{i18n.t('speechListening')}</T>
-              {capture.preparing ? <T size={12} color={colors.goldSoft} style={{ marginTop: 6 }}>{i18n.t('speechModel')}</T> : null}
-              <T size={17} color={colors.ivory} style={{ marginTop: 6, lineHeight: 28, writingDirection: 'rtl', textAlign: 'right' }}>
+            <InsetPanel style={{ marginTop: 12 }}>
+              <T size={13} color={colors.muted}>{i18n.t('speechListening')}</T>
+              {capture.preparing ? <T size={12} color={colors.muted} style={{ marginTop: 6 }}>{i18n.t('speechModel')}</T> : null}
+              <T size={17} style={{ marginTop: 6, lineHeight: 28, writingDirection: 'rtl', textAlign: 'right' }}>
                 {capture.preview || '…'}
               </T>
               {capture.original && capture.original !== capture.preview ? (
-                <T size={12} color={colors.goldSoft} style={{ marginTop: 4 }}>{capture.original}</T>
+                <T size={12} color={colors.muted} style={{ marginTop: 4 }}>{capture.original}</T>
               ) : null}
             </InsetPanel>
           ) : null}
@@ -578,7 +558,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
               </ActionCell>
             ) : null}
           </ActionRow>
-        </View>
+        </Card>
       ) : (
         <Card>
           <T size={11} weight="bold" color={colors.muted}>{i18n.t('currentSpeaker')}</T>
@@ -714,8 +694,8 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.greenDeep, alignItems: 'center', justifyContent: 'center' }}>
-                <T size={11} weight="bold" color={colors.ivory}>{i18n.n(item.rank)}</T>
+              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: item.mine ? colors.green : '#D5DEE8', backgroundColor: item.mine ? colors.green : colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                <T size={12} weight="bold" color={item.mine ? colors.ivory : colors.green}>{i18n.n(item.rank)}</T>
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Named

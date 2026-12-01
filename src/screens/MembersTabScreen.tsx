@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
@@ -118,13 +119,16 @@ export function MembersTabScreen() {
         ListHeaderComponent={
           <View>
             {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={i18n.t('search')}
-              placeholderTextColor={colors.muted}
-              style={{ backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 10, textAlign: i18n.locale === 'ar' ? 'right' : 'left', color: colors.ink }}
-            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 16, paddingHorizontal: 14, marginBottom: 12, minHeight: 48, borderWidth: 1, borderColor: '#E6EDF4' }}>
+              <Ionicons name="search" size={18} color={colors.muted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder={i18n.t('search')}
+                placeholderTextColor={colors.muted}
+                style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 10, textAlign: i18n.locale === 'ar' ? 'right' : 'left', color: colors.ink, fontSize: 15 }}
+              />
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
               <StateChip label={i18n.t('allStates')} active={!state} onPress={() => setState(null)} />
               {states.map((item) => <StateChip key={item.iso2} label={item.iso2} iso2={item.iso2} active={state === item.iso2} onPress={() => setState(item.iso2)} />)}

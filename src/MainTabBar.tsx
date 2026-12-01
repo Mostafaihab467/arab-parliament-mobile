@@ -60,9 +60,9 @@ export function MainTabBar() {
     <View
       pointerEvents="box-none"
       style={{
-        backgroundColor: colors.canvas,
+        backgroundColor: colors.card,
         borderTopWidth: 1,
-        borderTopColor: colors.line,
+        borderTopColor: '#EEF2F6',
         paddingBottom: Math.max(insets.bottom, 6),
         paddingTop: 6,
         paddingHorizontal: tablet ? 20 : 4,
@@ -87,10 +87,6 @@ export function MainTabBar() {
                 paddingHorizontal: 4,
                 gap: 2,
                 marginHorizontal: 2,
-                borderRadius: 14,
-                backgroundColor: selected ? 'rgba(22, 120, 90, 0.12)' : 'transparent',
-                borderWidth: selected ? 1.5 : 0,
-                borderColor: selected ? colors.green : 'transparent',
               }}
             >
               {name === 'Vote' ? (

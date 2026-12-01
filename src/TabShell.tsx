@@ -37,15 +37,12 @@ export function TabShell({ children }: { children: React.ReactNode }) {
             style={{
               width: 40,
               height: 40,
-              borderRadius: 12,
-              backgroundColor: 'rgba(0,0,0,0.2)',
-              borderWidth: 1,
-              borderColor: colors.greenDeep,
+              borderRadius: 20,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Ionicons name="settings-outline" size={20} color={colors.ivory} />
+            <Ionicons name="settings-outline" size={22} color={colors.ivory} />
           </Pressable>
           <Pressable
             onPress={() => navigation.navigate('Notifications')}
@@ -53,10 +50,7 @@ export function TabShell({ children }: { children: React.ReactNode }) {
             style={{
               width: 40,
               height: 40,
-              borderRadius: 12,
-              backgroundColor: 'rgba(0,0,0,0.2)',
-              borderWidth: 1,
-              borderColor: colors.greenDeep,
+              borderRadius: 20,
               alignItems: 'center',
               justifyContent: 'center',
             }}

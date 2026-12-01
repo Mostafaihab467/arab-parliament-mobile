@@ -100,8 +100,9 @@ android {
         externalNativeBuild {
             cmake {
                 // Ninja on Windows rejects object paths longer than 260 characters.
-                // CMake then stores codegen objects under a short hash directory.
-                arguments "-DCMAKE_OBJECT_PATH_MAX=240"
+                // 250 matches CMake's default and stays above this module's object directory,
+                // which is what lets CMake swap the long prefix for a short hash.
+                arguments "-DCMAKE_OBJECT_PATH_MAX=250"
             }
         }
     }

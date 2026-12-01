@@ -31,7 +31,7 @@ function DetailRow({
         <T size={15} style={styles.detailValue}>{value}</T>
       </View>
       <View style={styles.detailIcon}>
-        <Ionicons name={icon} size={20} color={colors.green} />
+        <Ionicons name={icon} size={20} color="#1F6B4A" />
       </View>
     </View>
   );
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: colors.present,
+    backgroundColor: '#E8F2EC',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

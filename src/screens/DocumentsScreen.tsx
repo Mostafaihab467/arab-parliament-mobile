@@ -7,7 +7,7 @@ import { PdfViewer } from '../pdf';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { DocumentDetail, DocumentRow, DocumentSessionGroup } from '../types';
-import { Badge, Button, Card, Loading, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
+import { Badge, Button, Card, Loading, PaperGlyph, Screen, T, useAppNav, useContentFrame, useHeader } from '../ui';
 
 function sessionWhen(group: DocumentSessionGroup, i18n: ReturnType<typeof useI18n>): string {
   const parts: string[] = [];
@@ -82,7 +82,8 @@ export function DocumentsScreen() {
         <View style={{ marginBottom: 10, maxWidth: tablet ? 520 : undefined, alignSelf: tablet ? 'center' : undefined, width: '100%' }}>
           <Card>
             <Pressable onPress={() => navigation.navigate('Document', { id: item.id })}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <PaperGlyph />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                 <Badge label={i18n.text(item.classificationName) || String(item.level)} />
                 {item.hasFile ? <Badge label="PDF" tone="green" /> : null}
               </View>

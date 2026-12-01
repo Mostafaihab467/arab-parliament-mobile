@@ -1,8 +1,8 @@
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useIsFocused } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, Text, useWindowDimensions, View } from 'react-native';
 import { useLiveRefresh } from './src/live';
 import { syncLiveRoute } from './src/liveNavigation';
@@ -21,8 +21,8 @@ import { MoreScreen } from './src/screens/MoreScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { VoteScreen } from './src/screens/VoteScreen';
 import { VoteTabScreen } from './src/screens/VoteTabScreen';
-import { HallFlightProvider } from './src/hallFlight';
 import { SplashOverlay } from './src/splash';
+import { SharedTransitionBoundary } from 'react-native-reanimated';
 import { MainTabBar } from './src/MainTabBar';
 import { TabShell } from './src/TabShell';
 import { OpenVoteProvider, useOpenVote } from './src/openVote';
@@ -31,6 +31,11 @@ import { colors } from './src/theme';
 import type { RootStackParamList, TabParamList } from './src/types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+function ScreenBoundary({ children }: { children: ReactNode }) {
+  const isFocused = useIsFocused();
+  return <SharedTransitionBoundary isActive={isFocused}>{children}</SharedTransitionBoundary>;
+}
 const Tab = createBottomTabNavigator<TabParamList>();
 
 const navigationTheme = {
@@ -151,11 +156,11 @@ function Root() {
     <View style={{ flex: 1, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
       {user ? (
         <OpenVoteProvider>
-          <HallFlightProvider>
           <InboxLink />
           <View style={{ flex: 1 }}>
             <NavigationContainer ref={navigationRef} theme={navigationTheme}>
               <Stack.Navigator
+                screenLayout={({ children }) => <ScreenBoundary>{children}</ScreenBoundary>}
                 screenOptions={{
                   headerStyle: { backgroundColor: colors.green },
                   headerTintColor: colors.ivory,
@@ -171,7 +176,7 @@ function Root() {
                 <Stack.Screen name="Members" component={MembersScreen} />
                 <Stack.Screen name="Documents" component={DocumentsScreen} />
                 <Stack.Screen name="Meeting" component={MeetingScreen} />
-                <Stack.Screen name="Live" component={LiveScreen} options={{ animation: 'fade', animationDuration: 460 }} />
+                <Stack.Screen name="Live" component={LiveScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Member" component={MemberScreen} />
                 <Stack.Screen name="Document" component={DocumentScreen} />
                 <Stack.Screen name="Notifications" component={NotificationsScreen} />
@@ -179,7 +184,6 @@ function Root() {
             </NavigationContainer>
             <MainTabBar />
           </View>
-          </HallFlightProvider>
         </OpenVoteProvider>
       ) : (
         <NavigationContainer ref={navigationRef} theme={navigationTheme}>
