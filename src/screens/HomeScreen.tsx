@@ -100,7 +100,7 @@ export function HomeScreen() {
                 meta={sitting.venueCity ?? undefined}
                 live={sitting.state === 'open'}
                 liveLabel={i18n.t('liveNow')}
-                height={sitting.state === 'open' ? 156 : 132}
+                height={sitting.state === 'open' ? 232 : 188}
               />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 {(() => {

@@ -1,15 +1,17 @@
 import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from './api';
 import { useI18n } from './session';
 import { colors } from './theme';
+import { useTheme } from './themeMode';
 import type { HomePayload } from './types';
 import { MemberAppHeader, T, useAppNav } from './ui';
 
 /** Persistent prototype header on every bottom tab + themed safe-area background. */
 export function TabShell({ children }: { children: React.ReactNode }) {
+  useTheme();
   const i18n = useI18n();
   const navigation = useAppNav();
   const [unread, setUnread] = useState(0);
@@ -30,51 +32,26 @@ export function TabShell({ children }: { children: React.ReactNode }) {
         bleed={false}
         badge={badge}
         trailing={(
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Pressable
-            onPress={() => navigation.navigate('Settings')}
-            accessibilityLabel={i18n.t('settings')}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="settings-outline" size={22} color={colors.ivory} />
-          </Pressable>
-          <Pressable
-            onPress={() => navigation.navigate('Notifications')}
-            accessibilityLabel={i18n.t('notifications')}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="notifications-outline" size={20} color={colors.ivory} />
-            {unread > 0 ? (
-              <View
-                style={{
-                  position: 'absolute',
-                  top: -4,
-                  left: -4,
-                  minWidth: 18,
-                  height: 18,
-                  borderRadius: 9,
-                  backgroundColor: colors.live,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  paddingHorizontal: 4,
-                }}
-              >
-                <T size={10} weight="bold" color={colors.ivory}>{i18n.n(unread)}</T>
-              </View>
-            ) : null}
-          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Pressable
+              onPress={() => navigation.navigate('Settings')}
+              accessibilityLabel={i18n.t('settings')}
+              style={headerIcon}
+            >
+              <Ionicons name="settings-outline" size={18} color={colors.ivory} />
+            </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('Notifications')}
+              accessibilityLabel={i18n.t('notifications')}
+              style={headerIcon}
+            >
+              <Ionicons name="notifications-outline" size={18} color={colors.ivory} />
+              {unread > 0 ? (
+                <View style={headerCount}>
+                  <T size={9} weight="bold" color={colors.ivory}>{i18n.n(unread)}</T>
+                </View>
+              ) : null}
+            </Pressable>
           </View>
         )}
       />
@@ -82,3 +59,29 @@ export function TabShell({ children }: { children: React.ReactNode }) {
     </View>
   );
 }
+
+const headerIcon: ViewStyle = {
+  width: 34,
+  height: 34,
+  borderRadius: 17,
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: 'rgba(255,255,255,0.1)',
+  borderWidth: 1,
+  borderColor: 'rgba(255,255,255,0.18)',
+};
+
+const headerCount: ViewStyle = {
+  position: 'absolute',
+  top: -4,
+  end: -4,
+  minWidth: 16,
+  height: 16,
+  borderRadius: 8,
+  paddingHorizontal: 3,
+  backgroundColor: colors.live,
+  borderWidth: 1.5,
+  borderColor: colors.green,
+  alignItems: 'center',
+  justifyContent: 'center',
+};

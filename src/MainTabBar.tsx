@@ -6,6 +6,7 @@ import { navigationRef } from './push';
 import { useOpenVote } from './openVote';
 import { useI18n } from './session';
 import { colors } from './theme';
+import { useTheme } from './themeMode';
 import type { RootStackParamList, TabParamList } from './types';
 import { TabBitmapIcon, T, VoteTabIcon } from './ui';
 
@@ -28,6 +29,7 @@ function activeTabFromState(): TabName {
 
 /** Bottom tabs stay visible on stack screens (Live, Vote detail, Settings, …). */
 export function MainTabBar() {
+  useTheme();
   const i18n = useI18n();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();

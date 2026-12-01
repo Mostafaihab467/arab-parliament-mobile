@@ -85,16 +85,8 @@ export function VoteScreen({
         ? i18n.n(vote.result.ballotsCast)
         : null;
 
-  return (
-  <Screen>
-    {!embedded ? (
-      <MemberAppHeader
-        safeTop
-        bleed={false}
-        showBack
-        badge={i18n.text(i18n.user?.state?.name) || undefined}
-      />
-    ) : null}
+  const body = (
+    <>
     <Card live={vote.state === 'open'} voteOpen={vote.state === 'open'}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
         {vote.state === 'open' ? (
@@ -283,6 +275,19 @@ export function VoteScreen({
         })}
       </Card>
     ) : null}
-  </Screen>
+    </>
+  );
+
+  if (embedded) return <Screen>{body}</Screen>;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <MemberAppHeader
+        safeTop
+        bleed={false}
+        showBack
+        badge={i18n.text(i18n.user?.state?.name) || undefined}
+      />
+      <Screen>{body}</Screen>
+    </View>
   );
 }

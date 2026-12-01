@@ -124,7 +124,8 @@ export function DraggableBottomSheet({
   );
 }
 
-const styles = StyleSheet.create({
+function createSheetStyles() {
+  return StyleSheet.create({
   root: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',
@@ -172,4 +173,11 @@ const styles = StyleSheet.create({
   handleBarProfile: {
     backgroundColor: 'rgba(244, 247, 251, 0.45)',
   },
-});
+  });
+}
+
+let styles = createSheetStyles();
+
+export function refreshSheetStyles() {
+  styles = createSheetStyles();
+}

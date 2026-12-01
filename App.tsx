@@ -27,12 +27,16 @@ import { MainTabBar } from './src/MainTabBar';
 import { TabShell } from './src/TabShell';
 import { OpenVoteProvider, useOpenVote } from './src/openVote';
 import { TabBitmapIcon, VoteTabIcon } from './src/ui';
+import { Provider } from 'react-redux';
+import { store } from './src/store';
 import { colors } from './src/theme';
+import { ThemeProvider, useTheme } from './src/themeMode';
 import type { RootStackParamList, TabParamList } from './src/types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function ScreenBoundary({ children }: { children: ReactNode }) {
+  useTheme();
   const isFocused = useIsFocused();
   const navigation = useNavigation();
   const route = useRoute();
@@ -45,19 +49,6 @@ function ScreenBoundary({ children }: { children: ReactNode }) {
   return <SharedTransitionBoundary isActive={isFocused || covered}>{children}</SharedTransitionBoundary>;
 }
 const Tab = createBottomTabNavigator<TabParamList>();
-
-const navigationTheme = {
-  ...DefaultTheme,
-  colors: {
-    ...DefaultTheme.colors,
-    background: colors.canvas,
-    card: colors.green,
-    primary: colors.gold,
-    text: colors.ivory,
-    border: colors.greenDeep,
-    notification: colors.gold,
-  },
-};
 
 function Tabs() {
   const { t, fontsReady } = useI18n();
@@ -130,6 +121,20 @@ function InboxLink() {
 
 function Root() {
   const { ready, user, locale } = useI18n();
+  const { scheme } = useTheme();
+  const navigationTheme = {
+    ...DefaultTheme,
+    dark: scheme === 'dark',
+    colors: {
+      ...DefaultTheme.colors,
+      background: colors.canvas,
+      card: colors.green,
+      primary: colors.gold,
+      text: colors.ivory,
+      border: colors.greenDeep,
+      notification: colors.gold,
+    },
+  };
   useNotificationOpen();
   useEffect(() => {
     if (!user) return;
@@ -154,7 +159,7 @@ function Root() {
   }, [user]);
   if (!ready) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ivory, padding: 24 }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.canvas, padding: 24 }}>
         <ActivityIndicator color={colors.green} />
         {__DEV__ ? <Text style={{ marginTop: 12, color: colors.muted, textAlign: 'center' }}>{apiBaseUrl}</Text> : null}
       </View>
@@ -214,17 +219,28 @@ function Root() {
   );
 }
 
+function AppFrame({ splashDone, loaded, onDone }: { splashDone: boolean; loaded: boolean; onDone: () => void }) {
+  useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      {splashDone ? (loaded ? <Root /> : null) : <SplashOverlay onDone={onDone} />}
+    </View>
+  );
+}
+
 export default function App() {
   const [loaded, error] = useFonts({ Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold });
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = useCallback(() => setSplashDone(true), []);
   return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <SessionProvider fontsReady={loaded}>
-        <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-          {splashDone ? (loaded || error ? <Root /> : null) : <SplashOverlay onDone={finishSplash} />}
-        </View>
-      </SessionProvider>
-    </SafeAreaProvider>
+    <Provider store={store}>
+    <ThemeProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <SessionProvider fontsReady={loaded}>
+          <AppFrame splashDone={splashDone} loaded={Boolean(loaded || error)} onDone={finishSplash} />
+        </SessionProvider>
+      </SafeAreaProvider>
+    </ThemeProvider>
+    </Provider>
   );
 }

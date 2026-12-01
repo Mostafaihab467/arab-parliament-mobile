@@ -122,7 +122,8 @@ export function MemberProfileSheet({
   );
 }
 
-const styles = StyleSheet.create({
+function createProfileStyles() {
+  return StyleSheet.create({
   sheet: {
     paddingHorizontal: 0,
     overflow: 'hidden',
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#E8F2EC',
+    backgroundColor: colors.okSoft,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -207,4 +208,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-});
+  });
+}
+
+let styles = createProfileStyles();
+
+export function refreshProfileStyles() {
+  styles = createProfileStyles();
+}

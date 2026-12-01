@@ -1,30 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { api } from '../api';
-import { asList } from '../format';
+import { Ionicons } from '@expo/vector-icons';
 import { useI18n } from '../session';
 import { colors } from '../theme';
-import type { Decision, Flag, Instrument, Locale, PageResult } from '../types';
-import { Button, Card, Named, Screen, T, useAppNav } from '../ui';
+import { useTheme } from '../themeMode';
+import type { Locale } from '../types';
+import { Button, Card, MemberAppHeader, Screen, T } from '../ui';
 
 export function MoreScreen() {
   const i18n = useI18n();
-  const navigation = useAppNav();
-  const [decisions, setDecisions] = useState<Decision[]>([]);
-  const [instruments, setInstruments] = useState<Instrument[]>([]);
-  const [flags, setFlags] = useState<Flag[]>([]);
+  const { scheme, setScheme } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    void Promise.all([api<PageResult<Decision>>('/decisions'), api<PageResult<Instrument>>('/instruments'), api<Flag[]>('/flags')])
-      .then(([nextDecisions, nextInstruments, nextFlags]) => {
-        setDecisions(asList<Decision>(nextDecisions));
-        setInstruments(asList<Instrument>(nextInstruments));
-        setFlags(asList<Flag>(nextFlags));
-      })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Error'));
-  }, []);
 
   async function save(patch: { locale?: Locale; arabicIndicNumerals?: boolean }) {
     setBusy(true);
@@ -38,59 +25,132 @@ export function MoreScreen() {
     }
   }
 
+  async function toggleBiometric() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (i18n.biometricOn) await i18n.disableBiometric();
+      else await i18n.enableBiometric();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Screen>
-      <Card gold>
-        <Named name={i18n.text(i18n.user?.fullName)} photo={i18n.user?.photoUrl} iso2={i18n.user?.state?.iso2} size={22} />
-        <T color={colors.muted}>{i18n.user?.memberNumber || i18n.user?.roles.join(' · ')}</T>
-        {i18n.user?.demoAccount ? <T size={13} color={colors.gold} style={{ marginTop: 6 }}>{i18n.t('development')}</T> : null}
-      </Card>
-      {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
-      <Card>
-        <T weight="bold">{i18n.t('language')}</T>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          {(['ar', 'en', 'fr'] as const).map((locale) => (
-            <Pressable key={locale} disabled={busy} onPress={() => void save({ locale })} style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: i18n.locale === locale ? colors.green : colors.ivory, borderWidth: 1, borderColor: colors.line }}>
-              <T size={13} weight="semi" color={i18n.locale === locale ? colors.ivory : colors.ink}>{i18n.t(locale === 'ar' ? 'arabic' : locale === 'en' ? 'english' : 'french')}</T>
-            </Pressable>
-          ))}
-        </View>
-        <Button
-          label={`${i18n.t('indicNumerals')}: ${i18n.indic ? i18n.t('on') : i18n.t('off')}`}
-          kind="ghost"
-          disabled={busy}
-          onPress={() => void save({ arabicIndicNumerals: !i18n.indic })}
-        />
-      </Card>
-      <Button label={i18n.t('members')} kind="ghost" onPress={() => navigation.navigate('Members')} />
-      <Button label={i18n.t('documents')} kind="ghost" onPress={() => navigation.navigate('Documents')} />
-      <Button label={i18n.t('notifications')} kind="ghost" onPress={() => navigation.navigate('Notifications')} />
-      <T weight="bold" size={18} style={{ marginVertical: 8 }}>{i18n.t('questions')}</T>
-      {instruments.length === 0 ? <T color={colors.muted}>{i18n.t('empty')}</T> : instruments.map((item) => (
-        <Card key={item.id}>
-          <T size={13} color={colors.gold} weight="semi">{item.referenceNo}</T>
-          <T weight="semi">{i18n.text(item.title)}</T>
-          <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{item.bodyText}</T>
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <MemberAppHeader
+        showBack
+        safeTop
+        bleed={false}
+        badge={i18n.text(i18n.user?.state?.name) || undefined}
+      />
+      <Screen>
+        {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
+        <Card>
+          <T weight="bold">{i18n.t('language')}</T>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            {(['ar', 'en', 'fr'] as const).map((locale) => {
+              const selected = i18n.locale === locale;
+              return (
+                <Pressable
+                  key={locale}
+                  disabled={busy}
+                  onPress={() => void save({ locale })}
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    backgroundColor: selected ? colors.green : colors.insetBg,
+                    borderWidth: 1,
+                    borderColor: selected ? colors.green : colors.line,
+                  }}
+                >
+                  <T size={13} weight="semi" color={selected ? colors.ivory : colors.ink}>
+                    {i18n.t(locale === 'ar' ? 'arabic' : locale === 'en' ? 'english' : 'french')}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
         </Card>
-      ))}
-      <T weight="bold" size={18} style={{ marginVertical: 8 }}>{i18n.t('decisions')}</T>
-      {decisions.map((item) => (
-        <Card key={item.id}>
-          <T weight="semi">{item.number} · {i18n.text(item.title)}</T>
-          {item.committeeText ? <T color={colors.muted} size={14}>نص اللجنة: {item.committeeText}</T> : null}
-          <T color={colors.muted} size={14}>{i18n.text(item.bodyText)}</T>
-          {(item.number ?? '').includes('DEMO') || i18n.text(item.title).includes('تجريب') ? <T size={12} color={colors.gold} style={{ marginTop: 4 }}>{i18n.t('sampleCopy')}</T> : null}
+        <Card>
+          <T weight="bold">{i18n.t('appearance')}</T>
+          <SettingRow
+            icon={scheme === 'dark' ? 'moon' : 'moon-outline'}
+            label={i18n.t('darkTheme')}
+            value={scheme === 'dark' ? i18n.t('on') : i18n.t('off')}
+            onPress={() => setScheme(scheme === 'dark' ? 'light' : 'dark')}
+          />
+          <SettingRow
+            icon="keypad-outline"
+            label={i18n.t('indicNumerals')}
+            value={i18n.indic ? i18n.t('on') : i18n.t('off')}
+            disabled={busy}
+            last
+            onPress={() => void save({ arabicIndicNumerals: !i18n.indic })}
+          />
         </Card>
-      ))}
-      <T weight="bold" size={18} style={{ marginVertical: 8 }}>{i18n.t('flags')}</T>
-      {flags.map((flag) => (
-        <Card key={flag.code}>
-          <T weight="semi">{flag.code}</T>
-          <T color={flag.enabled ? colors.ok : colors.muted}>{flag.enabled ? i18n.t('on') : i18n.t('off')}</T>
-          {flag.prerequisite ? <T size={12} color={colors.muted}>{flag.prerequisite}</T> : null}
-        </Card>
-      ))}
-      <Button label={i18n.t('signOut')} kind="danger" onPress={() => void i18n.logout()} />
-    </Screen>
+        {i18n.biometricReady ? (
+          <Card>
+            <SettingRow
+              icon="finger-print-outline"
+              label={i18n.t('biometric')}
+              value={i18n.biometricOn ? i18n.t('on') : i18n.t('off')}
+              disabled={busy}
+              last
+              onPress={() => void toggleBiometric()}
+            />
+          </Card>
+        ) : null}
+        <Button label={i18n.t('signOut')} kind="danger" onPress={() => void i18n.logout()} />
+      </Screen>
+    </View>
+  );
+}
+
+function SettingRow({
+  icon,
+  label,
+  value,
+  onPress,
+  disabled,
+  last,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+  onPress: () => void;
+  disabled?: boolean;
+  last?: boolean;
+}) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingVertical: 12,
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: colors.line,
+      }}
+    >
+      <View style={{
+        width: 44,
+        height: 44,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.insetBg,
+      }}>
+        <Ionicons name={icon} size={22} color={colors.gold} />
+      </View>
+      <T weight="semi" size={15} style={{ flex: 1 }}>{label}</T>
+      <T size={13} weight="semi" color={colors.muted}>{value}</T>
+    </Pressable>
   );
 }

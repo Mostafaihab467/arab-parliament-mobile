@@ -61,7 +61,8 @@ export function HallHeroBanner({
   );
 }
 
-const styles = StyleSheet.create({
+function createHallStyles() {
+  return StyleSheet.create({
   wrap: {
     width: '100%',
     alignSelf: 'stretch',
@@ -117,4 +118,11 @@ const styles = StyleSheet.create({
   textBlock: {
     gap: 3,
   },
-});
+  });
+}
+
+let styles = createHallStyles();
+
+export function refreshHallStyles() {
+  styles = createHallStyles();
+}
