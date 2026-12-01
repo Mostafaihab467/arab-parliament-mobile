@@ -7,7 +7,16 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mostafaihab20199.arabparliament",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSFaceIDUsageDescription": "يستخدم البرلمان العربي Face ID لفتح الجلسة المحفوظة.",
+        "NSLocalNetworkUsageDescription": "يتصل التطبيق بخادم التطوير على الشبكة المحلية.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +29,10 @@
       "usesCleartextTraffic": true,
       "package": "com.mostafaihab20199.arabparliament",
       "googleServicesFile": "./google-services.json",
-      "permissions": ["POST_NOTIFICATIONS", "VIBRATE"]
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "VIBRATE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -44,6 +56,14 @@
         {
           "microphonePermission": "يستخدم البرلمان العربي الميكروفون لتفريغ كلمتك أثناء العد التنازلي.",
           "speechRecognitionPermission": "يحوّل البرلمان العربي كلامك إلى نص عربي خاص بك، مهما كانت اللغة التي تتحدثها."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "يستخدم البرلمان العربي الميكروفون لتفريغ كلمتك أثناء العد التنازلي.",
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ]

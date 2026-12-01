@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, NativeModules, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,22 +14,12 @@ import { colors } from '../../theme';
 import type { BreakRequest, FloorState, LiveSession, MeetingDetail, RootStackParamList, Seat, SpeechTranscript, VoteSummary } from '../../types';
 import { HallHeroBanner } from '../../HallHeroBanner';
 import { hallImageSource } from '../../hallImagery';
+import { pauseSpeech, playSpeech, resumeSpeech, speechPlaybackAvailable, speechStatus } from '../../speechPlayback';
 import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, VoteTallyRing, voteStateLabel } from '../../ui';
 export const VOTE_YES_BG = '#1B7A4A';
 export const VOTE_NO_BG = '#C62828';
 export const BREAK_BG = '#D97706';
 
-type SpeechAudioNative = {
-  compressToM4a: (uris: string[], outName: string) => Promise<{ uri: string; bytes: number; durationSeconds: number; mime: string }>;
-  play: (uriOrUrl: string, token: string | null) => Promise<{ durationMs: number }>;
-  pause: () => Promise<boolean>;
-  resume: () => Promise<boolean>;
-  stop: () => Promise<boolean>;
-  seekTo: (positionMs: number) => Promise<boolean>;
-  status: () => Promise<{ playing: boolean; positionMs: number; durationMs: number; uri: string | null }>;
-};
-
-export const speechAudio: SpeechAudioNative | undefined = NativeModules.SpeechAudio;
 export function SeatDot({ seat, size, onPress }: { seat: Seat; size: number; onPress: () => void }) {
   const scale = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -166,9 +156,9 @@ function SpeechAudioBar({ item }: { item: SpeechTranscript }) {
   const fullUrl = item.audioUrl ? mediaUrl(item.audioUrl) : null;
 
   useEffect(() => {
-    if (!playing || !speechAudio || !fullUrl) return;
+    if (!playing || !speechPlaybackAvailable() || !fullUrl) return;
     const timer = setInterval(() => {
-      void speechAudio.status().then((st) => {
+      void speechStatus().then((st) => {
         if (st.uri !== fullUrl) {
           setPlaying(false);
           return;
@@ -181,25 +171,25 @@ function SpeechAudioBar({ item }: { item: SpeechTranscript }) {
     return () => clearInterval(timer);
   }, [playing, fullUrl]);
 
-  if (!fullUrl || Platform.OS !== 'android' || !speechAudio) return null;
+  if (!fullUrl || !speechPlaybackAvailable()) return null;
 
   async function toggle() {
-    if (!speechAudio || !fullUrl) return;
+    if (!fullUrl) return;
     setErr(null);
     try {
-      const st = await speechAudio.status();
+      const st = await speechStatus();
       if (st.uri === fullUrl && st.playing) {
-        await speechAudio.pause();
+        await pauseSpeech();
         setPlaying(false);
         return;
       }
       if (st.uri === fullUrl && !st.playing && st.durationMs > 0 && st.positionMs < st.durationMs - 200) {
-        await speechAudio.resume();
+        await resumeSpeech();
         setPlaying(true);
         return;
       }
       setLoading(true);
-      const started = await speechAudio.play(fullUrl, i18n.token);
+      const started = await playSpeech(fullUrl, i18n.token);
       if (started.durationMs > 0) setDurationMs(started.durationMs);
       setPositionMs(0);
       setPlaying(true);

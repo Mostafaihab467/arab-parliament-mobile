@@ -1,12 +1,11 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { api, uploadSpeechAudio } from '../../api';
-import { Platform } from 'react-native';
 import { toArabic, writePrivatePdf, remainingSeconds, type CapturedSpeech } from '../../speech';
 import { useSpeechCapture } from '../../speechCapture';
 import { transcribeOnDevice } from '../../whisper';
 import type { FloorState, SpeechTranscript } from '../../types';
 import type { useI18n } from '../../session';
-import { speechAudio } from './widgets';
+import { prepareSpeechFile, stopSpeech } from '../../speechPlayback';
 import type { PendingSpeech, useLiveDesk } from './useLiveDesk';
 
 export function useLiveSpeech(
@@ -39,9 +38,10 @@ export function useLiveSpeech(
   }
 
   async function compressAndUploadAudio(turnId: string, audioUris: string[]): Promise<boolean> {
-    if (Platform.OS !== 'android' || !speechAudio || audioUris.length === 0) return false;
+    if (audioUris.length === 0) return false;
     try {
-      const compressed = await speechAudio.compressToM4a(audioUris, `turn-${turnId}`);
+      const compressed = await prepareSpeechFile(audioUris, `turn-${turnId}`);
+      if (!compressed) return false;
       const saved = await uploadSpeechAudio<SpeechTranscript>(turnId, compressed.uri, compressed.durationSeconds);
       if (saved?.floorTurnId) {
         setSpeeches((list) => [saved, ...list.filter((item) => item.floorTurnId !== saved.floorTurnId)]);
@@ -182,7 +182,7 @@ export function useLiveSpeech(
   }, [floor, listening]);
   useEffect(() => () => {
     if (listeningRef.current) void saveSpeech.current(listeningRef.current);
-    void speechAudio?.stop().catch(() => {});
+    void stopSpeech().catch(() => undefined);
   }, []);
 
   useEffect(() => {

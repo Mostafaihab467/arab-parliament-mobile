@@ -46,6 +46,13 @@ async function showNow(id: string, title: string, sessionId: string) {
   if (seen.has(id)) return;
   seen.add(id);
   await ensureChannel();
+  if (Platform.OS === 'ios') {
+    const current = await Notifications.getPermissionsAsync();
+    if (!current.granted) {
+      const next = await Notifications.requestPermissionsAsync();
+      if (!next.granted) return;
+    }
+  }
   await Notifications.scheduleNotificationAsync({
     content: {
       title: 'البرلمان العربي',
@@ -54,7 +61,7 @@ async function showNow(id: string, title: string, sessionId: string) {
       sound: true,
       priority: Notifications.AndroidNotificationPriority.MAX,
     },
-    trigger: { channelId: CHANNEL },
+    trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
   });
 }
 
