@@ -140,6 +140,7 @@ export function HomeScreen() {
                     sessionId: sitting.id,
                     bodyCode: sitting.bodyCode,
                     venueName: i18n.text(sitting.venueName),
+                    title: i18n.text(sitting.title),
                   })}
                 />
               ) : null}

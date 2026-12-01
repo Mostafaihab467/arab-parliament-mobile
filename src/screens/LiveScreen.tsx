@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Modal, NativeModules, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Modal, NativeModules, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -430,8 +430,41 @@ export function LiveScreen({ route }: { route: { params: RootStackParamList['Liv
     }
   }
 
-  if (!session && !error) return <Loading />;
-  if (!session) return <Loading error={error} onRetry={() => void load()} />;
+  // The shared move starts in the commit that focuses this screen. The photo has
+  // to be in that commit. Waiting for live-desk leaves the tag unmatched, so the
+  // push shows no flight; the pop still flies because the photo is already mounted.
+  const hallHero = (
+    <HallHeroBanner
+      bleed
+      flightId={sessionId}
+      height={168}
+      source={hallImageSource(hallBodyCode, hallSittingKind, hallVenueName ?? hallVenue)}
+      kicker={hallVenue ?? hallVenueName ?? i18n.t('liveHall')}
+      title={session ? i18n.text(session.meetingTitle) : (route.params.title ?? i18n.t('liveHall'))}
+      meta={[
+        meetingStartsAt ? i18n.when(meetingStartsAt) : null,
+        meetingEndsAt ? i18n.when(meetingEndsAt) : null,
+      ].filter(Boolean).join(' – ') || undefined}
+      live
+      liveLabel={i18n.t('liveNow')}
+    />
+  );
+
+  if (!session) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+        <MemberAppHeader showBack safeTop bleed={false} badge={headerBadge} />
+        <Screen>
+          {hallHero}
+          {error ? (
+            <Loading error={error} onRetry={() => void load()} />
+          ) : (
+            <ActivityIndicator color={colors.green} style={{ marginTop: 24 }} />
+          )}
+        </Screen>
+      </View>
+    );
+  }
 
   const isMember = Boolean(i18n.user?.membershipId);
   const isPresent = session.myAttendance === 'in';
@@ -491,20 +524,7 @@ export function LiveScreen({ route }: { route: { params: RootStackParamList['Liv
       badge={headerBadge}
     />
     <Screen>
-      <HallHeroBanner
-        bleed
-        flightId={sessionId}
-        height={168}
-        source={hallImageSource(hallBodyCode, hallSittingKind, hallVenueName ?? hallVenue)}
-        kicker={hallVenue ?? i18n.t('liveHall')}
-        title={session ? i18n.text(session.meetingTitle) : i18n.t('liveHall')}
-        meta={[
-          meetingStartsAt ? i18n.when(meetingStartsAt) : null,
-          meetingEndsAt ? i18n.when(meetingEndsAt) : null,
-        ].filter(Boolean).join(' – ')}
-        live
-        liveLabel={i18n.t('liveNow')}
-      />
+      {hallHero}
       {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
 
       {floor?.floor ? (

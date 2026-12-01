@@ -338,6 +338,7 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
           bodyCode: meeting.body.code,
           sittingKind: meeting.sittingKind,
           venueName: i18n.text(meeting.venueName),
+          title: i18n.text(meeting.title),
         })}
       />
     );
