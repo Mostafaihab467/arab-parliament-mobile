@@ -8,7 +8,10 @@ import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { CirculatedProgramme, Meeting, MeetingDetail } from '../types';
 import { Rise } from '../motion';
-import { ActionCell, ActionRow, Badge, Button, Card, CompactButton, DocChip, EnterLiveCta, Field, InsetPanel, LivePulseBadge, Loading, MemberAppHeader, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
+import { useHallFlight } from '../hallFlight';
+import { HallHeroBanner } from '../HallHeroBanner';
+import { hallImageSource } from '../hallImagery';
+import { ActionCell, ActionRow, Badge, Button, Card, CompactButton, DocChip, EnterLiveCta, Field, InsetPanel, Loading, MemberAppHeader, Screen, SectionHeader, T, useAppNav, useContentFrame, voteStateLabel } from '../ui';
 
 function sittingKindLabel(t: (key: 'sittingRegular' | 'sittingProcedural' | 'sittingEmergency' | 'sittingHearing') => string, kind: string | null) {
   if (kind === 'procedural') return t('sittingProcedural');
@@ -100,20 +103,22 @@ export function MeetingsScreen() {
         <Rise delay={Math.min(index, 6) * 50}>
         <Pressable onPress={() => navigation.navigate('Meeting', { id: item.id })}>
           <Card live={item.liveState === 'open'}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-              {item.liveState === 'open' ? (
-                <LivePulseBadge label={i18n.t('liveNow')} />
-              ) : (
-                <Badge
-                  label={meetingStatusBadgeLabel(item, i18n.locale, i18n.t)}
-                  tone={item.liveState === 'suspended' ? 'gold' : item.liveState === 'closed' ? 'muted' : 'muted'}
-                />
-              )}
-              <T color={colors.muted} size={12} style={{ flexShrink: 1 }}>{item.venueCity ?? ''}</T>
-            </View>
-            <T weight="bold" size={17} style={{ marginTop: 8 }}>{i18n.text(item.title)}</T>
-            <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{i18n.text(item.body.name)}</T>
-            <T color={colors.muted} size={14}>{i18n.when(item.startsAt)}{item.venueCity ? ` · ${item.venueCity}` : ''}</T>
+            <HallHeroBanner
+              bleed
+              source={hallImageSource(item.body.code, item.sittingKind, i18n.text(item.venueName))}
+              kicker={i18n.text(item.body.name)}
+              title={i18n.text(item.title)}
+              subtitle={i18n.text(item.venueName)}
+              meta={[i18n.when(item.startsAt), item.venueCity].filter(Boolean).join(' · ')}
+              live={item.liveState === 'open'}
+              liveLabel={i18n.t('liveNow')}
+            />
+            {item.liveState !== 'open' ? (
+              <Badge
+                label={meetingStatusBadgeLabel(item, i18n.locale, i18n.t)}
+                tone={item.liveState === 'suspended' ? 'gold' : 'muted'}
+              />
+            ) : null}
             <T color={colors.muted} size={12} style={{ marginTop: 4 }}>{sittingKindLabel(i18n.t, item.sittingKind)}</T>
           </Card>
         </Pressable>
@@ -167,19 +172,22 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
       />
       <Rise>
       <Card live={meeting.liveState === 'open'}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-          {meeting.liveState === 'open' ? (
-            <LivePulseBadge label={i18n.t('liveNow')} />
-          ) : (
-            <Badge label={meetingStatusBadgeLabel(meeting, i18n.locale, i18n.t)} tone="muted" />
-          )}
-          <T color={colors.muted} size={12} weight="semi" style={{ flexShrink: 1 }}>
-            {i18n.text(meeting.venueName)}{meeting.venueCity ? ` · ${meeting.venueCity}` : ''}
-          </T>
-        </View>
-        <T weight="bold" size={17} style={{ marginTop: 8 }}>{i18n.text(meeting.title)}</T>
-        <T color={colors.muted} size={12} style={{ marginTop: 4 }}>{i18n.text(meeting.body.name)}</T>
-        <T color={colors.muted} size={12}>{i18n.when(meeting.startsAt)} – {i18n.when(meeting.endsAt)}</T>
+        <HallHeroBanner
+          bleed
+          flightId={meeting.liveSessionId ?? undefined}
+          source={hallImageSource(meeting.body.code, meeting.sittingKind, i18n.text(meeting.venueName))}
+          kicker={i18n.text(meeting.body.name)}
+          title={i18n.text(meeting.title)}
+          subtitle={i18n.text(meeting.venueName)}
+          meta={[i18n.when(meeting.startsAt), meeting.venueCity].filter(Boolean).join(' · ')}
+          live={meeting.liveState === 'open'}
+          liveLabel={i18n.t('liveNow')}
+          height={meeting.liveState === 'open' ? 184 : 160}
+        />
+        {meeting.liveState !== 'open' ? (
+          <Badge label={meetingStatusBadgeLabel(meeting, i18n.locale, i18n.t)} tone="muted" />
+        ) : null}
+        <T color={colors.muted} size={12} style={{ marginTop: 8 }}>{i18n.when(meeting.startsAt)} – {i18n.when(meeting.endsAt)}</T>
         <T size={13} color={colors.green} style={{ marginTop: 8 }}>{i18n.t('noVideo')}</T>
         {meeting.invited ? <AttendanceInset meeting={meeting} onChanged={() => void load()} /> : null}
         <HallEntry meeting={meeting} />
@@ -290,6 +298,7 @@ function sittingRank(item: { liveState: string | null; invited?: boolean }) {
 function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   const i18n = useI18n();
   const navigation = useAppNav();
+  const { launch } = useHallFlight();
   const staff = i18n.can('meetings.manage') || i18n.can('attendance.manage');
   const open = meeting.liveState === 'open' && Boolean(meeting.liveSessionId) && (meeting.invited || staff);
   if (meeting.liveState === 'closed' || meeting.liveState !== 'open') {
@@ -306,7 +315,7 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   return (
       <EnterLiveCta
         label={i18n.t('openSitting')}
-        onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })}
+        onPress={() => launch(meeting.liveSessionId!, () => navigation.navigate('Live', { sessionId: meeting.liveSessionId! }))}
       />
     );
   }

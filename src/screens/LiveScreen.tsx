@@ -11,7 +11,10 @@ import { asList } from '../format';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
-import type { BreakRequest, FloorState, LiveSession, Seat, SpeechTranscript, VoteSummary } from '../types';
+import type { BreakRequest, FloorState, LiveSession, MeetingDetail, Seat, SpeechTranscript, VoteSummary } from '../types';
+import { useHallFlight } from '../hallFlight';
+import { HallHeroBanner } from '../HallHeroBanner';
+import { hallImageSource } from '../hallImagery';
 import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, VoteTallyRing, voteStateLabel } from '../ui';
 
 const VOTE_YES_BG = '#1B7A4A';
@@ -46,13 +49,25 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const stackNav = useNavigation();
   const sessionId = route.params.sessionId;
   const headerBadge = i18n.text(i18n.user?.state?.name) || undefined;
+  const { flight, depart } = useHallFlight();
+  const departOnce = useRef(false);
 
   useLayoutEffect(() => {
     stackNav.setOptions({ headerShown: false });
   }, [stackNav]);
+  useEffect(() => {
+    const sub = stackNav.addListener('beforeRemove', (event) => {
+      if (departOnce.current) return;
+      event.preventDefault();
+      departOnce.current = true;
+      depart(sessionId, () => stackNav.dispatch(event.data.action));
+    });
+    return sub;
+  }, [depart, sessionId, stackNav]);
   const [session, setSession] = useState<LiveSession | null>(null);
   const [meetingEndsAt, setMeetingEndsAt] = useState<string | null>(null);
   const [meetingStartsAt, setMeetingStartsAt] = useState<string | null>(null);
+  const [hallVenue, setHallVenue] = useState<string | null>(null);
   const [floor, setFloor] = useState<FloorState | null>(null);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [votes, setVotes] = useState<VoteSummary[]>([]);
@@ -143,6 +158,9 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         }
         setMeetingStartsAt(nextSession.startsAt ?? nextSession.scheduledStartsAt ?? null);
         setMeetingEndsAt(nextSession.endsAt ?? nextSession.scheduledEndsAt ?? null);
+        void api<MeetingDetail>(`/meetings/${nextSession.meetingId}`)
+          .then((meeting) => setHallVenue(i18nRef.current.text(meeting.venueName)))
+          .catch(() => setHallVenue(null));
         setFloor(nextFloor ? { ...nextFloor, queue: nextFloor.queue ?? [] } : null);
         setSeats(asList<Seat>(nextSeats));
         setVotes(asList<VoteSummary>(nextVotes));
@@ -482,6 +500,21 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
       badge={headerBadge}
     />
     <Screen>
+      <HallHeroBanner
+        bleed
+        landsFlight
+        flightId={sessionId}
+        height={168}
+        source={flight?.id === sessionId ? flight.copy.source : hallImageSource(null, null, hallVenue)}
+        kicker={hallVenue ?? i18n.t('liveHall')}
+        title={session ? i18n.text(session.meetingTitle) : i18n.t('liveHall')}
+        meta={[
+          meetingStartsAt ? i18n.when(meetingStartsAt) : null,
+          meetingEndsAt ? i18n.when(meetingEndsAt) : null,
+        ].filter(Boolean).join(' – ')}
+        live
+        liveLabel={i18n.t('liveNow')}
+      />
       {error ? <T color={colors.danger} style={{ marginBottom: 8 }}>{error}</T> : null}
 
       {floor?.floor ? (

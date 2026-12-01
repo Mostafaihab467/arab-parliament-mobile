@@ -21,6 +21,7 @@ import { MoreScreen } from './src/screens/MoreScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { VoteScreen } from './src/screens/VoteScreen';
 import { VoteTabScreen } from './src/screens/VoteTabScreen';
+import { HallFlightProvider } from './src/hallFlight';
 import { SplashOverlay } from './src/splash';
 import { MainTabBar } from './src/MainTabBar';
 import { TabShell } from './src/TabShell';
@@ -150,6 +151,7 @@ function Root() {
     <View style={{ flex: 1, direction: locale === 'ar' ? 'rtl' : 'ltr' }}>
       {user ? (
         <OpenVoteProvider>
+          <HallFlightProvider>
           <InboxLink />
           <View style={{ flex: 1 }}>
             <NavigationContainer ref={navigationRef} theme={navigationTheme}>
@@ -169,7 +171,7 @@ function Root() {
                 <Stack.Screen name="Members" component={MembersScreen} />
                 <Stack.Screen name="Documents" component={DocumentsScreen} />
                 <Stack.Screen name="Meeting" component={MeetingScreen} />
-                <Stack.Screen name="Live" component={LiveScreen} />
+                <Stack.Screen name="Live" component={LiveScreen} options={{ animation: 'fade', animationDuration: 460 }} />
                 <Stack.Screen name="Member" component={MemberScreen} />
                 <Stack.Screen name="Document" component={DocumentScreen} />
                 <Stack.Screen name="Notifications" component={NotificationsScreen} />
@@ -177,6 +179,7 @@ function Root() {
             </NavigationContainer>
             <MainTabBar />
           </View>
+          </HallFlightProvider>
         </OpenVoteProvider>
       ) : (
         <NavigationContainer ref={navigationRef} theme={navigationTheme}>

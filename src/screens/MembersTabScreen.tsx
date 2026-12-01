@@ -2,20 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DraggableBottomSheet } from '../DraggableBottomSheet';
 import { api } from '../api';
+import { MemberProfileSheet } from '../MemberProfileSheet';
 import { useI18n, useSession } from '../session';
 import { mainTabBarInset } from '../tabMetrics';
 import { colors } from '../theme';
 import type { Member, MemberDetail, StateRow } from '../types';
-import { Badge, Button, Card, Flag, Loading, Named, T, useContentFrame } from '../ui';
-
-function immunityLabel(t: (key: 'immunityReceived' | 'immunityReview' | 'immunityGranted' | 'immunityRefused') => string, status: string) {
-  if (status === 'granted') return t('immunityGranted');
-  if (status === 'refused') return t('immunityRefused');
-  if (status === 'under_review') return t('immunityReview');
-  return t('immunityReceived');
-}
+import { Badge, Card, Flag, Loading, Named, T, useContentFrame } from '../ui';
 
 function StateChip({ label, iso2, active, onPress }: { label: string; iso2?: string; active: boolean; onPress: () => void }) {
   return (
@@ -47,55 +40,6 @@ function memberFromRoster(item: Member): MemberDetail {
       name: { ar: code, en: code, fr: code },
     })),
   };
-}
-
-function MemberDetailSheet({ member, mine, onClose }: { member: MemberDetail; mine: boolean; onClose: () => void }) {
-  const i18n = useI18n();
-  const { tablet } = useContentFrame();
-  const [immunity, setImmunity] = useState<{ id: string; status: string; subject: string; requestingParty: string }[] | null>(null);
-
-  useEffect(() => {
-    if (!mine) return;
-    let live = true;
-    void api<{ id: string; status: string; subject: string; requestingParty: string }[]>(`/members/${member.membershipId}/immunity`)
-      .then((rows) => { if (live) setImmunity(rows); })
-      .catch(() => { if (live) setImmunity([]); });
-    return () => { live = false; };
-  }, [mine, member.membershipId]);
-
-  return (
-    <DraggableBottomSheet onClose={onClose} maxWidth={tablet ? 640 : undefined}>
-      <T size={12} color={colors.gold} weight="semi" style={{ textAlign: 'right', writingDirection: 'rtl' }}>{i18n.t('members')}</T>
-      <ScrollView style={{ marginTop: 8, flexGrow: 0 }} showsVerticalScrollIndicator={false} nestedScrollEnabled>
-        <Named name={i18n.text(member.fullName)} photo={member.photoUrl} iso2={member.iso2} size={22} />
-        <T color={colors.muted} style={{ marginTop: 8 }}>{i18n.text(member.honorific)} · {member.iso2} · {i18n.text(member.stateName)}</T>
-        <T color={colors.muted} size={14} style={{ marginTop: 4 }}>{member.memberNumber}</T>
-        {member.synthetic ? <T color={colors.danger} size={14} style={{ marginTop: 8 }}>{i18n.t('samplePerson')}</T> : null}
-        <T style={{ marginTop: 16 }}>{i18n.text(member.biography) || i18n.t('noBiography')}</T>
-        {mine ? (
-          <Card style={{ marginTop: 12 }}>
-            <T weight="semi">{i18n.t('immunity')}</T>
-            {immunity === null ? null : immunity.length === 0 ? <T color={colors.muted}>{i18n.t('immunityNone')}</T> : immunity.map((item) => (
-              <T key={item.id} style={{ marginTop: 6 }}>{immunityLabel(i18n.t, item.status)} · {item.requestingParty} · {item.subject}</T>
-            ))}
-          </Card>
-        ) : null}
-        {(member.offices ?? []).map((office, index) => (
-          <Card key={`${office.code ?? index}-${index}`} style={{ marginTop: 10 }}>
-            <T weight="semi">{office.name ? i18n.text(office.name) : office.code}</T>
-            {office.body ? <T color={colors.muted}>{i18n.text(office.body)}</T> : null}
-          </Card>
-        ))}
-        {(member.committees ?? []).map((item) => (
-          <Card key={item.id} style={{ marginTop: 10 }}>
-            <T size={13} color={colors.gold} weight="semi">{item.code}</T>
-            <T weight="semi">{i18n.text(item.name)}</T>
-          </Card>
-        ))}
-      </ScrollView>
-      <Button label={i18n.t('close')} kind="ghost" onPress={onClose} />
-    </DraggableBottomSheet>
-  );
 }
 
 /** Bottom-tab roster: searchable member cards with detail sheet. */
@@ -206,7 +150,14 @@ export function MembersTabScreen() {
           </Pressable>
         )}
       />
-      {detail ? <MemberDetailSheet member={detail} mine={user?.membershipId === detail.membershipId} onClose={closeMember} /> : null}
+      {detail ? (
+        <MemberProfileSheet
+          member={detail}
+          mine={user?.membershipId === detail.membershipId}
+          onClose={closeMember}
+          maxWidth={tablet ? 640 : undefined}
+        />
+      ) : null}
     </View>
   );
 }

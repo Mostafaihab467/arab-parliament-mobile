@@ -20,11 +20,14 @@ export function DraggableBottomSheet({
   children,
   maxWidth,
   sheetStyle,
+  chrome = 'default',
 }: {
   onClose: () => void;
   children: ReactNode;
   maxWidth?: number;
   sheetStyle?: StyleProp<ViewStyle>;
+  /** Profile sheets use a full-width green header (no white strip above hero). */
+  chrome?: 'default' | 'profile';
 }) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -99,17 +102,21 @@ export function DraggableBottomSheet({
       <Animated.View
         style={[
           styles.sheet,
+          chrome === 'profile' && styles.sheetProfile,
           sheetStyle,
           {
             maxWidth,
             paddingBottom: 16 + Math.max(insets.bottom, 8),
-            maxHeight: windowHeight * 0.9,
+            maxHeight: windowHeight * 0.88,
             transform: [{ translateY }],
           },
         ]}
       >
-        <View style={styles.handleZone} {...pan.panHandlers}>
-          <View style={styles.handleBar} />
+        <View
+          style={[styles.handleZone, chrome === 'profile' && styles.handleZoneProfile]}
+          {...pan.panHandlers}
+        >
+          <View style={[styles.handleBar, chrome === 'profile' && styles.handleBarProfile]} />
         </View>
         {children}
       </Animated.View>
@@ -138,16 +145,31 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  sheetProfile: {
+    borderTopWidth: 0,
+    paddingHorizontal: 0,
+    overflow: 'hidden',
+  },
   handleZone: {
     alignItems: 'center',
     paddingTop: 10,
     paddingBottom: 6,
     marginHorizontal: -8,
   },
+  handleZoneProfile: {
+    backgroundColor: colors.green,
+    marginHorizontal: 0,
+    paddingBottom: 4,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
   handleBar: {
     width: 44,
     height: 5,
     borderRadius: 999,
     backgroundColor: colors.line,
+  },
+  handleBarProfile: {
+    backgroundColor: 'rgba(244, 247, 251, 0.45)',
   },
 });

@@ -1,3 +1,8 @@
+import { Buffer } from 'buffer';
+
+// whisper.rn → safe-buffer expects Node's Buffer in native release bundles.
+global.Buffer = global.Buffer ?? Buffer;
+
 import { registerRootComponent } from 'expo';
 
 import App from './App';

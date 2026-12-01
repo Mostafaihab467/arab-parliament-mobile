@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { fetchHome, invalidateHomeCache } from '../homeCache';
@@ -8,7 +9,10 @@ import { useLiveRefresh } from '../live';
 import { useI18n } from '../session';
 import { colors } from '../theme';
 import type { HomePayload, NewsItem, PageResult, Sitting } from '../types';
-import { Badge, Button, Card, EnterLiveCta, LivePulseBadge, Loading, SectionHeader, T, useAppNav, useContentFrame } from '../ui';
+import { useHallFlight } from '../hallFlight';
+import { HallHeroBanner } from '../HallHeroBanner';
+import { hallImageSource } from '../hallImagery';
+import { Badge, Button, Card, EnterLiveCta, Loading, SectionHeader, T, useAppNav, useContentFrame } from '../ui';
 
 export function HomeScreen() {
   const i18n = useI18n();
@@ -18,6 +22,7 @@ export function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const { frame } = useContentFrame();
+  const { launch } = useHallFlight();
 
   const load = useCallback(async () => {
     try {
@@ -87,13 +92,24 @@ export function HomeScreen() {
           const reason = hallReason(sitting, i18n.can('meetings.manage') || i18n.can('attendance.manage'), i18n.t);
           return (
             <Card live={sitting.state === 'open'} key={sitting.id}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-                {sitting.state === 'open' ? <LivePulseBadge label={i18n.t('liveNow')} /> : <Badge label={sitting.state === 'suspended' ? i18n.t('sittingSuspended') : sitting.state === 'closed' ? i18n.t('sittingClosed') : i18n.t('sittingPending')} tone="gold" />}
-                <T color={colors.muted} size={12} weight="semi" style={{ flexShrink: 1 }}>
-                  {i18n.text(sitting.venueName)}{sitting.venueCity ? ` · ${sitting.venueCity}` : ''}
-                </T>
-              </View>
-              <T weight="bold" size={16} style={{ marginTop: 8 }}>{i18n.text(sitting.title)}</T>
+              <HallHeroBanner
+                bleed
+                flightId={sitting.id}
+                source={hallImageSource(sitting.bodyCode, null, i18n.text(sitting.venueName))}
+                kicker={i18n.text(sitting.bodyName)}
+                title={i18n.text(sitting.title)}
+                subtitle={i18n.text(sitting.venueName)}
+                meta={sitting.venueCity ?? undefined}
+                live={sitting.state === 'open'}
+                liveLabel={i18n.t('liveNow')}
+                height={sitting.state === 'open' ? 172 : 148}
+              />
+              {sitting.state !== 'open' ? (
+                <Badge
+                  label={sitting.state === 'suspended' ? i18n.t('sittingSuspended') : sitting.state === 'closed' ? i18n.t('sittingClosed') : i18n.t('sittingPending')}
+                  tone="gold"
+                />
+              ) : null}
               {(() => {
                 const starts = sitting.startsAt ?? sitting.scheduledStartsAt;
                 const ends = sitting.endsAt ?? sitting.scheduledEndsAt;
@@ -111,12 +127,29 @@ export function HomeScreen() {
               })()}
               {reason ? (
                 <T color={sitting.state === 'closed' ? colors.danger : colors.muted} size={14} style={{ marginTop: 10 }}>{reason}</T>
-              ) : sitting.state === 'open' ? (
-                <EnterLiveCta label={i18n.t('openSitting')} onPress={() => navigation.navigate('Live', { sessionId: sitting.id })} />
-              ) : (
+              ) : sitting.state !== 'open' ? (
                 <T color={colors.danger} size={14} style={{ marginTop: 10 }}>{i18n.t('closedSitting')}</T>
-              )}
-              <Button label={i18n.t('sessionDocs')} kind="ghost" noMargin onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })} />
+              ) : null}
+              <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8, marginTop: 12 }}>
+                {sitting.state === 'open' && !reason ? (
+                  <EnterLiveCta
+                    embedded
+                    label={i18n.t('openSitting')}
+                    onPress={() => launch(sitting.id, () => navigation.navigate('Live', { sessionId: sitting.id }))}
+                  />
+                ) : null}
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label={i18n.t('sessionDocs')}
+                    kind="ghost"
+                    fill
+                    noMargin
+                    roomy
+                    icon={<Ionicons name="document-text-outline" size={22} color={colors.green} />}
+                    onPress={() => navigation.navigate('Meeting', { id: sitting.meetingId })}
+                  />
+                </View>
+              </View>
             </Card>
           );
         })

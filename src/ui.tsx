@@ -643,18 +643,19 @@ export function LivePulseBadge({ label }: { label: string }) {
 }
 
 /** Full-width gold-on-navy CTA (prototype “enter live floor”). */
-export function EnterLiveCta({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+export function EnterLiveCta({ label, onPress, disabled, embedded }: { label: string; onPress: () => void; disabled?: boolean; embedded?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
         styles.enterLive,
+        embedded && styles.enterLiveEmbedded,
         { opacity: disabled ? 0.5 : pressed ? 0.92 : 1 },
       ]}
     >
-      <T weight="bold" size={14} color={colors.gold} style={{ flex: 1, textAlign: 'center' }}>{label}</T>
-      <Ionicons name="arrow-back" size={18} color={colors.gold} />
+      <T weight="bold" size={embedded ? 16 : 15} color={colors.gold} numberOfLines={2} style={{ flex: 1, textAlign: 'center', lineHeight: 24 }}>{label}</T>
+      <Ionicons name="arrow-back" size={embedded ? 20 : 18} color={colors.gold} />
     </Pressable>
   );
 }
@@ -829,6 +830,7 @@ export function Button({
   icon,
   fill,
   noMargin,
+  roomy,
 }: {
   label: string;
   onPress: () => void;
@@ -838,6 +840,8 @@ export function Button({
   /** Stretch in a grid cell. */
   fill?: boolean;
   noMargin?: boolean;
+  /** Taller button with larger label, for paired actions. */
+  roomy?: boolean;
 }) {
   const background = kind === 'gold' ? colors.gold : kind === 'danger' ? colors.danger : kind === 'ghost' ? 'transparent' : colors.green;
   const color = kind === 'ghost' ? colors.green : kind === 'gold' ? colors.greenDeep : colors.ivory;
@@ -848,6 +852,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         fill && styles.buttonFill,
+        roomy && styles.buttonRoomy,
         noMargin && { marginTop: 0 },
         {
           backgroundColor: background,
@@ -860,7 +865,7 @@ export function Button({
       ]}
     >
       {icon}
-      <T weight="semi" color={color} size={14} style={{ flex: 1, textAlign: 'center', lineHeight: 22 }}>{label}</T>
+      <T weight="semi" color={color} size={roomy ? 16 : 14} numberOfLines={roomy ? 2 : undefined} style={{ flex: 1, textAlign: 'center', lineHeight: roomy ? 24 : 22 }}>{label}</T>
     </Pressable>
   );
 }
@@ -1006,6 +1011,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.greenDeep,
     width: '100%',
   },
+  enterLiveEmbedded: {
+    flex: 1,
+    width: undefined,
+    marginTop: 0,
+    minHeight: 64,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
   iconTile: {
     width: '100%',
     minHeight: 100,
@@ -1109,6 +1122,7 @@ const styles = StyleSheet.create({
   tallyFill: { height: '100%', borderRadius: 99 },
   cardVoteOpen: { borderWidth: 2, borderColor: colors.gold },
   button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 8 },
+  buttonRoomy: { minHeight: 64, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 14 },
   field: { marginBottom: 12 },
   input: {
     marginTop: 6,
