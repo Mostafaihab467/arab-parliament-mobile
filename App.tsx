@@ -1,4 +1,4 @@
-import { NavigationContainer, DefaultTheme, useIsFocused } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Cairo_400Regular, Cairo_600SemiBold, Cairo_700Bold, useFonts } from '@expo-google-fonts/cairo';
@@ -34,7 +34,15 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function ScreenBoundary({ children }: { children: ReactNode }) {
   const isFocused = useIsFocused();
-  return <SharedTransitionBoundary isActive={isFocused}>{children}</SharedTransitionBoundary>;
+  const navigation = useNavigation();
+  const route = useRoute();
+  const state = navigation.getState();
+  const routeIndex = state?.routes.findIndex((item) => item.key === route.key) ?? -1;
+  // A push blurs this screen before the hall screen exists. Keeping the covered
+  // screen active lets the photo leave the card. A pop drops the hall screen
+  // immediately, so the card underneath becomes the only active boundary.
+  const covered = state?.type === 'stack' && routeIndex >= 0 && routeIndex < state.index;
+  return <SharedTransitionBoundary isActive={isFocused || covered}>{children}</SharedTransitionBoundary>;
 }
 const Tab = createBottomTabNavigator<TabParamList>();
 
@@ -176,7 +184,17 @@ function Root() {
                 <Stack.Screen name="Members" component={MembersScreen} />
                 <Stack.Screen name="Documents" component={DocumentsScreen} />
                 <Stack.Screen name="Meeting" component={MeetingScreen} />
-                <Stack.Screen name="Live" component={LiveScreen} options={{ headerShown: false }} />
+                <Stack.Screen
+                  name="Live"
+                  component={LiveScreen}
+                  options={{
+                    headerShown: false,
+                    // A slide draws the new screen over the flying photo. Fade keeps
+                    // that photo visible while it moves from the card into the hall.
+                    animation: 'fade',
+                    animationDuration: 500,
+                  }}
+                />
                 <Stack.Screen name="Member" component={MemberScreen} />
                 <Stack.Screen name="Document" component={DocumentScreen} />
                 <Stack.Screen name="Notifications" component={NotificationsScreen} />

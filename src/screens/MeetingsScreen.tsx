@@ -173,7 +173,7 @@ export function MeetingScreen({ route }: { route: { params: { id: string } } }) 
         badge={i18n.text(i18n.user?.state?.name) || undefined}
       />
       <Rise>
-      <Card live={meeting.liveState === 'open'}>
+      <Card live={meeting.liveState === 'open'} style={{ overflow: 'visible' }}>
         <HallHeroBanner
           bleed
           flightId={meeting.liveSessionId ?? undefined}
@@ -333,7 +333,12 @@ function HallEntry({ meeting }: { meeting: MeetingDetail }) {
   return (
       <EnterLiveCta
         label={i18n.t('openSitting')}
-        onPress={() => navigation.navigate('Live', { sessionId: meeting.liveSessionId! })}
+        onPress={() => navigation.navigate('Live', {
+          sessionId: meeting.liveSessionId!,
+          bodyCode: meeting.body.code,
+          sittingKind: meeting.sittingKind,
+          venueName: i18n.text(meeting.venueName),
+        })}
       />
     );
   }

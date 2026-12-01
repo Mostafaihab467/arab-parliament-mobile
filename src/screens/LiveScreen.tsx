@@ -11,7 +11,7 @@ import { asList } from '../format';
 import { remainingSeconds, SpeechClock, toArabic, useSpeechCapture, writePrivatePdf, type CapturedSpeech } from '../speech';
 import { transcribeOnDevice } from '../whisper';
 import { colors } from '../theme';
-import type { BreakRequest, FloorState, LiveSession, MeetingDetail, Seat, SpeechTranscript, VoteSummary } from '../types';
+import type { BreakRequest, FloorState, LiveSession, MeetingDetail, RootStackParamList, Seat, SpeechTranscript, VoteSummary } from '../types';
 import { HallHeroBanner } from '../HallHeroBanner';
 import { hallImageSource } from '../hallImagery';
 import { ActionCell, ActionRow, Badge, Button, Card, Face, Field, Flag, IconTile, InsetPanel, Loading, MemberAppHeader, Named, NoticeCard, ProtoIcon, Screen, SectionHeader, T, useAppNav, useContentFrame, VoteTallyRing, voteStateLabel } from '../ui';
@@ -32,7 +32,7 @@ type SpeechAudioNative = {
 
 const speechAudio: SpeechAudioNative | undefined = NativeModules.SpeechAudio;
 
-export function LiveScreen({ route }: { route: { params: { sessionId: string } } }) {
+export function LiveScreen({ route }: { route: { params: RootStackParamList['Live'] } }) {
   const i18n = useI18n();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -47,6 +47,9 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
   const navigation = useAppNav();
   const stackNav = useNavigation();
   const sessionId = route.params.sessionId;
+  const hallBodyCode = route.params.bodyCode;
+  const hallSittingKind = route.params.sittingKind;
+  const hallVenueName = route.params.venueName;
   const headerBadge = i18n.text(i18n.user?.state?.name) || undefined;
 
   useLayoutEffect(() => {
@@ -492,7 +495,7 @@ export function LiveScreen({ route }: { route: { params: { sessionId: string } }
         bleed
         flightId={sessionId}
         height={168}
-        source={hallImageSource(null, null, hallVenue)}
+        source={hallImageSource(hallBodyCode, hallSittingKind, hallVenueName ?? hallVenue)}
         kicker={hallVenue ?? i18n.t('liveHall')}
         title={session ? i18n.text(session.meetingTitle) : i18n.t('liveHall')}
         meta={[

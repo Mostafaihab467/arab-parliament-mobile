@@ -406,7 +406,7 @@ export type RootStackParamList = {
   Login: undefined;
   Tabs: { screen?: keyof TabParamList; params?: TabParamList[keyof TabParamList] } | undefined;
   Meeting: { id: string };
-  Live: { sessionId: string };
+  Live: { sessionId: string; bodyCode?: string | null; sittingKind?: string | null; venueName?: string | null };
   Vote: { id: string };
   Settings: undefined;
   Members: undefined;

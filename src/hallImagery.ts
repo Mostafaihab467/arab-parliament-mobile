@@ -15,6 +15,11 @@ function normalizeVenueLabel(venueLabel?: string | null) {
   return (venueLabel ?? '').trim().toLowerCase();
 }
 
+/** One tag for the card and the live hall. Both sides must pass the live session id. */
+export function hallFlightTag(sessionId: string) {
+  return `hall-${sessionId}`;
+}
+
 /** Picks the hall hero image for a sitting or meeting card. */
 export function hallImageSource(
   bodyCode?: string | null,

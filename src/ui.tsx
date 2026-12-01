@@ -28,7 +28,7 @@ import { flagSource } from './flags';
 import { useI18n, useSession } from './session';
 import { protoIcons, type ProtoIconKey } from './protoIcons';
 import { mainTabBarInset } from './tabMetrics';
-import { colors, face } from './theme';
+import { cardRadius, colors, face } from './theme';
 import type { RootStackParamList } from './types';
 
 export function useAppNav() {
@@ -991,7 +991,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 4 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 22,
+    borderRadius: cardRadius,
     borderWidth: 1,
     borderColor: '#E6EDF4',
     padding: 16,

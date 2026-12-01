@@ -1,7 +1,8 @@
 import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { SharedTransition } from 'react-native-reanimated';
+import { hallFlightTag } from './hallImagery';
 import { LivePulseBadge, T } from './ui';
-import { colors } from './theme';
+import { cardRadius, colors } from './theme';
 
 const hallTransition = SharedTransition.duration(500).fadeContent();
 
@@ -35,9 +36,9 @@ export function HallHeroBanner({
   return (
     <Animated.View
       collapsable={false}
-      sharedTransitionTag={flightId ? `hall-${flightId}` : undefined}
+      sharedTransitionTag={flightId ? hallFlightTag(flightId) : undefined}
       sharedTransitionStyle={flightId ? hallTransition : undefined}
-      style={[bleed ? styles.bleed : styles.wrap, { height }, style]}
+      style={[bleed ? styles.bleed : styles.wrap, { height, borderRadius: cardRadius }, style]}
     >
       <Image source={source} style={styles.photo} resizeMode="cover" />
       <View pointerEvents="none" style={styles.scrim} />
@@ -65,7 +66,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'stretch',
     overflow: 'hidden',
-    borderRadius: 16,
+    borderRadius: cardRadius,
     backgroundColor: colors.greenDeep,
   },
   /** Cancel Card padding so the photo runs edge to edge. Do not set width: '100%' — that ignores the negative margins and leaves a side gap. */
@@ -75,11 +76,13 @@ const styles = StyleSheet.create({
     marginTop: -16,
     marginBottom: 12,
     overflow: 'hidden',
+    borderRadius: cardRadius,
     backgroundColor: colors.greenDeep,
   },
   photo: {
     width: '100%',
     height: '100%',
+    borderRadius: cardRadius,
   },
   scrim: {
     position: 'absolute',

@@ -89,7 +89,7 @@ export function HomeScreen() {
         shown.map((sitting) => {
           const reason = hallReason(sitting, i18n.can('meetings.manage') || i18n.can('attendance.manage'), i18n.t);
           return (
-            <Card live={sitting.state === 'open'} key={sitting.id} style={{ borderRadius: 24 }}>
+            <Card live={sitting.state === 'open'} key={sitting.id} style={{ overflow: 'visible' }}>
               <HallHeroBanner
                 bleed
                 flightId={sitting.id}
@@ -136,7 +136,11 @@ export function HomeScreen() {
               {sitting.state === 'open' && !reason ? (
                 <EnterLiveCta
                   label={i18n.t('openSitting')}
-                  onPress={() => navigation.navigate('Live', { sessionId: sitting.id })}
+                  onPress={() => navigation.navigate('Live', {
+                    sessionId: sitting.id,
+                    bodyCode: sitting.bodyCode,
+                    venueName: i18n.text(sitting.venueName),
+                  })}
                 />
               ) : null}
               <Button

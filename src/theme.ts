@@ -1,3 +1,6 @@
+/** Session cards and the hall photo use the same corner radius. */
+export const cardRadius = 22;
+
 export const colors = {
   green: '#002D5B',
   greenDeep: '#001A36',
