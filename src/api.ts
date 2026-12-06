@@ -13,8 +13,11 @@ export class ApiError extends Error {
 }
 
 export { apiBaseUrl, ensureApiBase };
+/** Build channel: debug builds send 'dev'; release APK/IPA sends 'release'. */
+export const appChannel = typeof __DEV__ !== 'undefined' && __DEV__ ? 'dev' : 'release';
+
 export function hubUrl() {
-  return apiBaseUrl.replace(/\/v1$/, '/live');
+  return `${apiBaseUrl.replace(/\/v1$/, '/live')}?channel=${appChannel}`;
 }
 
 const REQUEST_TIMEOUT_MS = 12000;
@@ -59,6 +62,7 @@ export async function raw<T>(path: string, options: RequestOptions): Promise<T> 
         headers: {
           'Content-Type': 'application/json',
           'x-platform': Platform.OS,
+          'x-app-channel': appChannel,
           ...(options.device ? { 'x-device-id': options.device } : {}),
           ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
         },
@@ -129,6 +133,7 @@ export async function downloadPdfToCache(path: string, name: string): Promise<{ 
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         'x-platform': Platform.OS,
+        'x-app-channel': appChannel,
         ...(bridge.getDevice() ? { 'x-device-id': bridge.getDevice() } : {}),
       },
       idempotent: true,
@@ -187,6 +192,7 @@ export async function uploadSpeechAudio<T = unknown>(
       parameters,
       headers: {
         'x-platform': Platform.OS,
+        'x-app-channel': appChannel,
         ...(bridge.getDevice() ? { 'x-device-id': bridge.getDevice() } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },

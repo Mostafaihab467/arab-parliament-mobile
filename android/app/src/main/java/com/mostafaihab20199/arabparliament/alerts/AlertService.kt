@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.mostafaihab20199.arabparliament.BuildConfig
 import com.mostafaihab20199.arabparliament.MainActivity
 import org.json.JSONObject
 import java.io.File
@@ -61,8 +62,8 @@ class AlertService : Service() {
     var primed = seenFile.exists()
     while (!stopped) {
       try {
-        // Foreground app uses SignalR; polling the inbox here only wastes API/DB work.
-        if (appIsOpen()) {
+        // Foreground app uses SignalR; only prime once while open, then skip HTTP polling until closed.
+        if (primed && appIsOpen()) {
           sleep()
           continue
         }
@@ -97,8 +98,7 @@ class AlertService : Service() {
 
   private fun sleep() {
     try {
-      val ms = if (appIsOpen()) 60_000L else 5_000L
-      Thread.sleep(ms)
+      Thread.sleep(5_000L)
     } catch (_: InterruptedException) {
       stopped = true
     }
@@ -124,7 +124,12 @@ class AlertService : Service() {
       response = get("$base/notifications", access)
     }
     if (response.code !in 200..299 || response.body.isBlank()) return null
-    val array = org.json.JSONArray(response.body)
+    val trimmed = response.body.trim()
+    val array = if (trimmed.startsWith("{")) {
+      JSONObject(trimmed).optJSONArray("items") ?: return null
+    } else {
+      org.json.JSONArray(trimmed)
+    }
     val items = ArrayList<Notice>(array.length())
     for (index in 0 until array.length()) {
       val row = array.optJSONObject(index) ?: continue
@@ -146,6 +151,7 @@ class AlertService : Service() {
       doOutput = true
       setRequestProperty("Content-Type", "application/json")
       setRequestProperty("x-platform", "android")
+      setRequestProperty("x-app-channel", CHANNEL_HEADER)
     }
     connection.outputStream.use { it.write("""{"refreshToken":${JSONObject.quote(refresh)}}""".toByteArray(StandardCharsets.UTF_8)) }
     val code = connection.responseCode
@@ -162,6 +168,7 @@ class AlertService : Service() {
       readTimeout = 12_000
       setRequestProperty("Authorization", "Bearer $access")
       setRequestProperty("x-platform", "android")
+      setRequestProperty("x-app-channel", CHANNEL_HEADER)
     }
     val code = connection.responseCode
     val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -255,6 +262,7 @@ class AlertService : Service() {
     private const val ALERTS = "parliament"
     private const val CONFIG_FILE = "session-alerts.json"
     private const val SEEN_FILE = "session-alerts-seen.txt"
+    private val CHANNEL_HEADER = if (BuildConfig.DEBUG) "dev" else "release"
     const val BEAT_FILE = "session-alerts-beat"
 
     fun configFile(context: Context) = File(context.filesDir, CONFIG_FILE)

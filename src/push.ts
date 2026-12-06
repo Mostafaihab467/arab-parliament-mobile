@@ -94,8 +94,6 @@ export async function presentNotice(payload: unknown) {
 /** Hands the signed-in session to the Android listener that keeps alerting after the app is closed. */
 export async function startSessionAlerts(baseUrl: string, access: string, refresh: string) {
   if (Platform.OS !== 'android') return;
-  // Dev: SignalR + markForeground beat; skip foreground service (was polling /notifications every 5s).
-  if (__DEV__) return;
   try {
     await ensureChannel();
     const current = await Notifications.getPermissionsAsync();
