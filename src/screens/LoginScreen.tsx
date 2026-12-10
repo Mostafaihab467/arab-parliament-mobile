@@ -10,8 +10,8 @@ import { Button, Card, Field, Screen, T } from '../ui';
 
 export function LoginScreen() {
   const { t, login, unlock, biometricReady, biometricOn } = useI18n();
-  const [identifier, setIdentifier] = useState('AP4-AE-03');
-  const [password, setPassword] = useState('Parliament#2026');
+  const [identifier, setIdentifier] = useState('ap.jo.01@ap.local');
+  const [password, setPassword] = useState('ChangeMe!123');
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

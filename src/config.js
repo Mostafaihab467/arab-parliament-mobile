@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 const hostedApi = 'https://edgecome-001-site47.ktempurl.com/v1';
 
 /** Dev machine on Wi‑Fi — `ipconfig` → IPv4 of your LAN adapter. */
-const devLanHost = '192.168.1.7';
+const devLanHost = '192.168.1.30';
 
 const PROBE_MS = 600;
 

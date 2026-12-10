@@ -21,6 +21,14 @@ function host() {
   return apiBaseUrl.replace(/\/$/, '');
 }
 
+type AuthTokens = { accessToken: string; refreshToken: string; user: User };
+
+/** Login and refresh return `{ data: { accessToken, ... } }`. */
+function authTokens(body: AuthTokens | { data?: AuthTokens | null }): AuthTokens {
+  if (body && typeof body === 'object' && 'data' in body && body.data?.accessToken) return body.data;
+  return body as AuthTokens;
+}
+
 function publish(next: { token: string | null; refreshToken: string | null }) {
   const base = host();
   sessionBridge.token = next.token;
@@ -92,12 +100,12 @@ export const login = createAsyncThunk(
   async (input: { identifier: string; password: string }) => {
     await ensureApiBase();
     const base = host();
-    const data = await raw<{ accessToken: string; refreshToken: string; user: User }>('/auth/login', {
+    const data = authTokens(await raw<AuthTokens | { data?: AuthTokens | null }>('/auth/login', {
       method: 'POST',
       base,
       device: sessionBridge.device,
-      body: { identifier: input.identifier.trim(), password: input.password },
-    });
+      body: { email: input.identifier.trim(), password: input.password },
+    }));
     publish({ token: data.accessToken, refreshToken: data.refreshToken });
     await persistSession({ accessToken: data.accessToken, refreshToken: data.refreshToken });
     let biometricOn = sessionBridge.biometric;
@@ -173,12 +181,12 @@ export const updateProfile = createAsyncThunk(
 export const refreshTokens = createAsyncThunk('session/refresh', async () => {
   if (!sessionBridge.refreshToken) return null;
   try {
-    const data = await raw<{ accessToken: string; refreshToken: string; user: User }>('/auth/refresh', {
+    const data = authTokens(await raw<AuthTokens | { data?: AuthTokens | null }>('/auth/refresh', {
       method: 'POST',
       base: sessionBridge.baseUrl,
       device: sessionBridge.device,
       body: { refreshToken: sessionBridge.refreshToken },
-    });
+    }));
     publish({ token: data.accessToken, refreshToken: data.refreshToken });
     await persistSession({ accessToken: data.accessToken, refreshToken: data.refreshToken });
     return { user: data.user, token: data.accessToken, refreshToken: data.refreshToken, baseUrl: host() };
